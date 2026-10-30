@@ -7,18 +7,30 @@ import type {
   DesktopBrowserOpenRequest,
   DesktopBrowserReservation,
 } from '@deepseek-ai/dsh-client-ui-sidebar-browser/types';
+import {
+  browserObservationSchema,
+  browserUrl,
+  type BrowserLoaded,
+} from '@commerce/app/browser-protocol';
+import { BrowserNavigation } from './browser-navigation.js';
 
 interface GuestLease {
   readonly owner: WebContents;
   readonly partition: string;
   attached: boolean;
   guest?: WebContents;
+  readonly ready: Promise<BrowserNavigation>;
+  resolveNavigation(navigation: BrowserNavigation): void;
 }
 
 /** Own every browser guest in the main process; partitions never contain Harness credentials. */
 export class DesktopBrowserGuests {
   private readonly partitions = new Map<string, string>();
   private readonly leases = new Map<DesktopBrowserLeaseId, GuestLease>();
+  private readonly observations = new Map<
+    string,
+    { owner: WebContents; lease: DesktopBrowserLeaseId; abort: AbortController }
+  >();
 
   constructor(private readonly hostOrigin: () => string) {}
 
@@ -36,7 +48,14 @@ export class DesktopBrowserGuests {
       this.partitions.set(key, partition);
     }
     const lease = randomUUID() as DesktopBrowserLeaseId;
-    this.leases.set(lease, { owner, partition, attached: false });
+    const ready = Promise.withResolvers<BrowserNavigation>();
+    this.leases.set(lease, {
+      owner,
+      partition,
+      attached: false,
+      ready: ready.promise,
+      resolveNavigation: ready.resolve,
+    });
     return { lease, partition };
   }
 
@@ -47,6 +66,8 @@ export class DesktopBrowserGuests {
     if (!lease) return;
     if (lease.owner !== owner) throw new Error('Browser belongs to another window.');
     this.leases.delete(key);
+    for (const observation of this.observations.values())
+      if (observation.lease === key) observation.abort.abort();
     if (lease.guest && !lease.guest.isDestroyed()) {
       const destroyed = new Promise<void>((done) => lease.guest!.once('destroyed', done));
       lease.guest.close({ waitForBeforeUnload: false });
@@ -93,6 +114,7 @@ export class DesktopBrowserGuests {
       params.httpreferrer = '';
     });
     owner.on('did-attach-webview', (_event, guest) => {
+      const navigation = new BrowserNavigation(guest, (url) => this.allowedNavigation(url));
       let attachedLease: DesktopBrowserLeaseId | undefined;
       guest.once('dom-ready', () => {
         const url = guest.getURL();
@@ -105,6 +127,7 @@ export class DesktopBrowserGuests {
           return;
         }
         lease.guest = guest;
+        lease.resolveNavigation(navigation);
         attachedLease = id;
         guest.once('destroyed', () => this.leases.delete(id));
       });
@@ -148,6 +171,39 @@ export class DesktopBrowserGuests {
     });
     owner.on('render-process-gone', releaseAll);
     owner.once('destroyed', releaseAll);
+  }
+
+  async observe(owner: WebContents, value: unknown): Promise<BrowserLoaded> {
+    const request = browserObservationSchema.parse(value);
+    const url = browserUrl(request.url, this.hostOrigin());
+    const leaseId = request.lease as DesktopBrowserLeaseId;
+    const lease = this.leases.get(leaseId);
+    if (!lease || lease.owner !== owner) throw new Error('浏览器标签不属于当前窗口。');
+    if (this.observations.has(request.id)) throw new Error('浏览器请求正在处理中。');
+    const abort = new AbortController();
+    const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(20_000)]);
+    this.observations.set(request.id, { owner, lease: leaseId, abort });
+    let interrupted!: () => void;
+    try {
+      const navigation = await Promise.race([
+        lease.ready,
+        new Promise<never>((_resolve, reject) => {
+          interrupted = () => reject(new Error('等待浏览器挂载已取消或超时。'));
+          signal.addEventListener('abort', interrupted, { once: true });
+          if (signal.aborted) interrupted();
+        }),
+      ]);
+      return await navigation.observe(url, signal);
+    } finally {
+      signal.removeEventListener('abort', interrupted);
+      this.observations.delete(request.id);
+    }
+  }
+
+  cancelObservation(owner: WebContents, id: unknown): void {
+    if (typeof id !== 'string') throw new Error('无效的浏览器请求。');
+    const observation = this.observations.get(id);
+    if (observation?.owner === owner) observation.abort.abort();
   }
 
   allowedNavigation(value: string): boolean {

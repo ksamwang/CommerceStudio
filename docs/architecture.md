@@ -28,6 +28,8 @@ flowchart TB
 
 应用内浏览器复用 Harness `ui-sidebar-browser` 面板。Electron 主进程管理 Guest 租约、工作区内存分区、导航策略与释放；应用 renderer 仅能挂载获准 Guest，外部网页不加载应用 preload、不访问 Node 或 Harness 内部 Host。浏览器基础设施不进入 Rust 业务层，也不注册店铺自动化工具。
 
+框架工具 `browser_open` 从 Agent 执行上下文取得会话，通过认证 Gateway 双向流将一次性打开请求送到该会话的右栏，再用 owner-bound 租约等待主进程确认网页加载。每会话只允许一个在途请求；取消、超时或连接中断后不自动重放。工具成功结果只包含最终 URL 和页面标题，网页读取及交互工具后置。
+
 默认用户文件工作区属于 CommerceStudio，位于系统文档目录下的 `CommerceStudio/default-workspace`。Electron 传递系统文档路径，Host 在提供渲染入口前通过公开 Workspace Registry 初始化；仓库 cwd 与用户文件目录各自独立。已有路径的变更属于关闭应用后的显式迁移：保持 workspace/session ID，只重定位 registry 与 Session header，不重写历史事件，不重置模型设置与凭据。离线迁移有原件备份、格式校验和中断恢复，详见 `docs/framework.md`。
 
 品牌与账号装配也属于项目扩展：profile overlay 停用官方品牌、账号界面、账号 API 和账号模型提供方，保留 API Key 提供方、凭据与设置。侧栏与会话品牌通过公开 Slots 注册，官方欢迎说明通过 Slot priority 替换为自动完成步骤；模型首次引导使用公开 `credentialOnboarding: false` 配置停用。独立设置齿轮复用上游 fallback launcher，无需登录。内部 Host 认证继续保留，用户模型配置、凭据与会话不迁移、不重置。品牌源文件位于 `assets/brand/`，PNG / ICO 由锁定依赖的生成器产生。

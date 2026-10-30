@@ -6,6 +6,7 @@
   "exports": {
     ".": "./dist/plugin.js",
     "./client": "./dist/client.js",
+    "./browser-protocol": "./dist/browser-protocol.js",
     "./package.json": "./package.json"
   },
   "dsh": {
@@ -16,7 +17,9 @@
         "@deepseek-ai/dsh-client-ui-sidebar",
         "@deepseek-ai/dsh-client-ui-conversation",
         "@deepseek-ai/dsh-client-ui-settings",
-        "@deepseek-ai/dsh-api-remotes"
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-client-ui-sidebar-right",
+        "@deepseek-ai/dsh-client-ui-sidebar-browser"
       ],
       "external": []
     }
@@ -31,6 +34,9 @@
     "@deepseek-ai/dsh": "0.2.1-rc.5",
     "@deepseek-ai/dsh-app-boot": "0.2.1-rc.5",
     "@deepseek-ai/dsh-workspace": "0.2.1-rc.5",
+    "@deepseek-ai/dsh-tools": "0.2.1-rc.5",
+    "@deepseek-ai/dsh-client-ui-sidebar-right": "0.2.1-rc.5",
+    "@deepseek-ai/dsh-client-ui-sidebar-browser": "0.2.1-rc.5",
     "@deepseek-ai/dsh-host-webserver": "0.2.1-rc.5",
     "@deepseek-ai/dsh-client-connection": "0.2.1-rc.5",
     "@deepseek-ai/dsh-api-gateway": "0.2.1-rc.5",

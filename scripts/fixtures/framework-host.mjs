@@ -72,6 +72,7 @@ try {
     businessToolsRegistered: ['commerce_create_mock_listing_task', 'commerce_get_task'].some(
       (name) => Boolean(ctx.get('tools').get(name)),
     ),
+    browserToolRegistered: Boolean(ctx.get('tools').get('browser_open')),
     accountModelDisabled: !ctx
       .get('settings')
       .describe({ redactSecrets: true })

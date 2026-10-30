@@ -9,6 +9,7 @@ import type { DesktopBridge, DesktopSelection } from '@commerce/contracts';
 import { frameworkRemote, type FrameworkHealth } from '../remote.js';
 import { mountBrand } from './brand.js';
 import css from './style.css';
+import { mountBrowserCommands } from './browser.js';
 
 declare global {
   interface Window {
@@ -173,6 +174,7 @@ function FolderIcon() {
 export async function apply(ctx: Context) {
   mountBrand(ctx);
   await ctx.remote.$mount(frameworkRemote);
+  ctx.inject(['remote.commerceBrowser', 'sidebarRight'], mountBrowserCommands);
   ctx.inject(['remote.commerceFramework'], mountWorkbench);
 }
 

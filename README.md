@@ -21,6 +21,8 @@ pnpm dev
 
 会话右侧的 **开始 → 浏览器**可打开应用内网页；标签栏的 **＋** 可继续新建浏览器、终端或工作区页面。浏览器使用隔离的 Electron Chromium，支持地址输入、前进后退、刷新、多标签及收起保活。网页不接收应用 preload，也不能访问内部 Harness Host。当前站点 Cookie 与存储仅在本次应用运行期间保留。
 
+也可以在对话中要求“在右侧打开 https://loshin.org/”。Agent 工具 `browser_open` 会在发起指令的当前会话中新建浏览器标签、展开右栏，并等待 Chromium 确认加载完成。失败、超时或切离会话不会报告成功，也不会自动重试；当前仅支持打开网页，页面内容读取与点击等操作尚未接入。
+
 ```powershell
 pnpm start                           # 打开已构建的桌面应用
 pnpm check                           # Rust、TypeScript、契约与跨进程检查

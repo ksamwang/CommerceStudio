@@ -6,11 +6,63 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { app, dialog, nativeImage, nativeTheme, shell } from 'electron';
 import { checkBrowser } from './browser-smoke.mjs';
+import { checkBrowserTool } from './browser-tool-smoke.mjs';
+import { createRequire, syncBuiltinESMExports } from 'node:module';
+
+// Swap only the private Host entry inside this fixture; production has no test endpoint.
+const require = createRequire(import.meta.url);
+const children = require('node:child_process');
+const originalFork = children.fork;
+let testHost;
+let nextRequest = 0;
+const requests = new Map();
+children.fork = (entry, args, options) => {
+  children.fork = originalFork;
+  syncBuiltinESMExports();
+  assert(String(entry).replaceAll('\\', '/').endsWith('/apps/commerce/dist/desktop-host.js'));
+  testHost = originalFork(
+    fileURLToPath(new URL('./browser-tool-host.mjs', import.meta.url)),
+    args,
+    options,
+  );
+  testHost.on('message', (message) => {
+    if (message?.test !== 'browser-tool') return;
+    const waiter = requests.get(message.id);
+    if (!waiter) return;
+    requests.delete(message.id);
+    clearTimeout(waiter.timer);
+    if (message.error) waiter.reject(new Error(message.error));
+    else waiter.resolve(message.result);
+  });
+  return testHost;
+};
+syncBuiltinESMExports();
+const requestBrowserTool = (action, args = {}) =>
+  new Promise((resolve, reject) => {
+    const id = ++nextRequest;
+    const timer = setTimeout(() => {
+      requests.delete(id);
+      reject(new Error(`Browser tool test timed out: ${action}`));
+    }, 35000);
+    requests.set(id, { resolve, reject, timer });
+    testHost.send({ test: 'browser-tool', id, action, ...args });
+  });
 
 nativeTheme.themeSource = 'light';
+app.on('web-contents-created', (_event, contents) => {
+  if (contents.getType() === 'webview') return;
+  contents.on('console-message', (details) => {
+    if (details?.level === 'error' || details?.level === 'warning')
+      console.error('Renderer:', details.message);
+  });
+});
 
 let status;
 let failure;
+dialog.showErrorBox = (title, message) => {
+  failure = new Error(`${title}: ${message}`);
+  console.error(failure.message);
+};
 let reveal;
 let opened;
 let selectedPaths = [];
@@ -178,6 +230,10 @@ void import('../../apps/desktop/dist/main.js')
     await screenshot('-conversation');
     assert.equal(await evaluate('document.body.innerText.includes("deepseek-harness")'), false);
     const browserChecks = await checkBrowser(window, { waitFor, screenshot });
+    const agentBrowserChecks = await checkBrowserTool(window, requestBrowserTool, {
+      waitFor,
+      screenshot,
+    });
     await evaluate(
       '[...document.querySelectorAll("nav button")].find(b=>b.getAttribute("aria-label")==="工作台" || b.textContent.includes("工作台"))?.click()',
     );
@@ -212,6 +268,7 @@ void import('../../apps/desktop/dist/main.js')
       accountFreeSettings: true,
       apiKeyEditor: true,
       ...browserChecks,
+      ...agentBrowserChecks,
       modelCalls: 0,
     };
     window.close();

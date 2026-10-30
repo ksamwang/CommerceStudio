@@ -1,5 +1,6 @@
 import electron = require('electron');
 import type { DesktopBridge } from '@commerce/contracts';
+import type { BrowserObservationBridge } from '@commerce/app/browser-protocol';
 import type {
   DesktopBrowserBridge,
   DesktopBrowserLeaseId,
@@ -7,6 +8,10 @@ import type {
 const { contextBridge, ipcRenderer } = electron;
 
 if (process.isMainFrame) {
+  contextBridge.exposeInMainWorld('commerceBrowserNavigation', {
+    observe: (request) => ipcRenderer.invoke('commerce:browser:observe', request),
+    cancel: (id) => ipcRenderer.invoke('commerce:browser:cancel-observation', id),
+  } satisfies BrowserObservationBridge);
   const listeners = new Map<DesktopBrowserLeaseId, Set<(url: string) => void>>();
   ipcRenderer.on('commerce:browser:open-requested', (_event, request: unknown) => {
     if (

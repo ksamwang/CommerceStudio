@@ -151,6 +151,10 @@ function registerDesktopIpc(browser: DesktopBrowserGuests) {
     browser.acquire(window!.webContents, workspace),
   );
   handle('commerce:browser:release', (lease) => browser.release(window!.webContents, lease));
+  handle('commerce:browser:observe', (request) => browser.observe(window!.webContents, request));
+  handle('commerce:browser:cancel-observation', (id) =>
+    browser.cancelObservation(window!.webContents, id),
+  );
   handle('commerce:directory:pick', () => pick('directory'));
   handle('commerce:path:reveal', async (id) => shell.showItemInFolder((await selected(id)).path));
   handle('commerce:directory:open', async (id) => {

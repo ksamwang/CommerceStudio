@@ -74,7 +74,11 @@ node scripts/migrate-workspace.mjs "E:\AIDEV\CommerceStudio\.harness" --restore
 
 工作区路径在 Windows 上规范化并忽略大小写，同一工作区内的页签共享仅驻内存的站点分区，其他工作区分开。该分区与应用身份分区独立，并阻断当前 Harness Host 端口上的 loopback 别名请求。关闭页签、应用 renderer 重载或退出会释放对应 guest。重启保留上游保存的标题与 URL，需手动恢复页面；Cookie、页面内存与未保存的表单不会跨进程恢复。
 
-本阶段提供用户操作的浏览器面板。网页内容没有自动进入模型上下文，也没有注册浏览器 Agent 工具；店铺操作和自动化仍属后续工作。主进程策略与 preload 浏览器桥适配自上游固定提交，许可证见 `THIRD_PARTY_NOTICES.md`。
+`browser_open` 通过 Harness 工具注册表提供打开网页能力。工具从执行上下文取得发起会话身份，不接受模型指定其他会话；认证 API Gateway 的双向 RemoteStream 连接当前显示的会话，客户端调用公开 `sidebarRight.openTab('browser', …)` 新建并展开标签。只接受完整 HTTP(S) 地址，拒绝 URL 凭据和应用内部 Host。
+
+客户端按 Harness 标签标识取得 main 颁发的 Guest 租约，经窄 preload 方法 `commerceBrowserNavigation.observe/cancel` 等待主进程的 Chromium 导航事件。仅在 `did-finish-load` 后返回最终地址和标题；提交地址、空白页、HTTP 错误或网络错误均不构成成功。主进程验证窗口与租约所有权。切离会话、取消、超时、关闭标签或断线会终止等待，重连不重放请求。Host、客户端和主进程分别限制等待时间为 25、22、20 秒。
+
+网页正文没有进入模型上下文，读取、点击、填表和店铺自动化仍属后续工作。主进程策略与上游浏览器桥适配自上游固定提交，许可证见 `THIRD_PARTY_NOTICES.md`。
 
 ## 框架验收
 
@@ -89,7 +93,7 @@ node scripts/migrate-workspace.mjs "E:\AIDEV\CommerceStudio\.harness" --restore
 7. 工作台扩展进入渲染图，真实 Gateway 请求能调用 Rust，额外参数被拒绝。
 8. 全新默认工作区使用 CommerceStudio 目录；旧工作区迁移后保留 ID、历史事件与模型设置，原会话可以恢复，重复迁移不会重写数据。
 
-`pnpm check:desktop` 启动真实 Electron 和 Harness，验证工作台渲染、Rust 状态、双向会话导航、隔离设置、文件选择结果与取消、非法选择 ID 拒绝、上游工作区选择桥和关闭窗口后的进程退出。它同时验证无登录/欢迎弹窗、独立设置与 API Key 编辑入口、自有品牌、侧栏折叠和深色主题。浏览器使用带 `X-Frame-Options: DENY` 的本地测试页面验证真实 Chromium、导航、多标签、保活、Guest 隔离和未授权挂载拒绝，无需访问外部站点。此自动化检查只在测试 fixture 替换系统对话框返回值和系统打开动作，不实际打开用户文件。Windows 另行实测了原生目录对话框弹出与取消。
+`pnpm check:desktop` 启动真实 Electron 和 Harness，验证工作台渲染、Rust 状态、双向会话导航、隔离设置、文件选择结果与取消、非法选择 ID 拒绝、上游工作区选择桥和关闭窗口后的进程退出。它同时验证无登录/欢迎弹窗、独立设置与 API Key 编辑入口、自有品牌、侧栏折叠和深色主题。浏览器使用带 `X-Frame-Options: DENY` 的本地测试页面验证真实 Chromium、导航、多标签、保活、Guest 隔离和未授权挂载拒绝，无需访问外部站点。测试专用 Host 私有 IPC 调用真实 `tools.execute`，验证 `browser_open` 到 Gateway、会话右栏和 native 加载确认的完整链路，包括重定向、非法地址、HTTP 错误、切离会话和重连后不重放。生产 Host 不注册测试执行入口。检查不调用模型，只在 fixture 替换系统对话框返回值和系统打开动作，不实际打开用户文件。Windows 另行实测了原生目录对话框弹出与取消。
 
 这不代表模型供应商连接或真实模型生成已验证。真实模型验证在用户通过设置页配置自己的提供商后进行。
 

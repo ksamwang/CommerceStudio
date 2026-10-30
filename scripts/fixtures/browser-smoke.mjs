@@ -88,8 +88,10 @@ export async function checkBrowser(window, { waitFor, screenshot }) {
     assert(!preferences.preload, 'Visited pages must never receive the application preload.');
     assert.notEqual(guest.session, owner.session);
     assert.deepEqual(
-      await guest.executeJavaScript('[typeof require, typeof commerceDesktop, typeof dshDesktop]'),
-      ['undefined', 'undefined', 'undefined'],
+      await guest.executeJavaScript(
+        '[typeof require, typeof commerceDesktop, typeof dshDesktop, typeof commerceBrowserNavigation]',
+      ),
+      ['undefined', 'undefined', 'undefined', 'undefined'],
     );
     assert.equal(await guest.executeJavaScript('window.pageState'), 'kept');
     await waitFor(
