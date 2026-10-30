@@ -1,0 +1,76 @@
+# CommerceStudio
+
+基于 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) 二次开发的电商工作台。非 SaaS、本地优先，当前阶段只搭建框架，业务和店铺连接器后置。
+
+**只面向桌面端开发，使用 Electron + DeepSeek Harness + Rust。**Electron 提供桌面窗口和原生文件能力，Harness 提供界面、Agent、会话、LLM 设置、凭据、工具、MCP 与 Skills，Rust 提供独立的本地服务。不维护独立网页产品或浏览器兼容层。
+
+## 环境
+
+- Rust stable（本次验证使用 1.97.1）；Windows 需要 Visual Studio C++ Build Tools。
+- Node.js 24.11+，pnpm 11.25.0。
+- Harness 固定为 `0.2.1-rc.5`；`Cargo.lock` 与 `pnpm-lock.yaml` 锁定依赖。
+
+## 启动框架
+
+```powershell
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+默认打开 **CommerceStudio 桌面窗口**，进入工作台。可以选择本地文件或目录、在资源管理器中定位、打开目录，以及进入 Harness 会话。通过左下角菜单中的 **设置 → 模型**配置提供商、API Key、自定义 API 地址和模型，再在会话中选择。
+
+```powershell
+pnpm start                           # 打开已构建的桌面应用
+pnpm check                           # Rust、TypeScript、契约与跨进程检查
+pnpm check:framework                 # 真实 Harness 启动、配置/会话重启恢复与退出检查
+pnpm check:desktop                   # 真实 Electron、工作台、原生文件桥与退出检查
+```
+
+目前 `pnpm dev` 在启动前构建一次，修改源码后需重启。首次启动会下载固定版本的 Electron 开发运行时，也可以提前执行 `pnpm --filter @commerce/desktop runtime:install`。Linux 图形测试需要显示服务，CI 使用 `xvfb-run`。
+
+当前交付是桌面开发版，仍依赖系统 Node.js 24 和构建后的 Rust 可执行文件。独立安装包、运行时随包分发、签名和自动更新尚未实现；它们是后续桌面框架工作。
+
+## 配置与数据
+
+默认 Harness home 是项目内 `.harness/`，不修改个人 Harness 配置。模型设置由 Harness 保存到 commerce profile，API Key 由其凭据提供方管理，会话由其存储管理，重启保留。
+
+可通过 `COMMERCE_HARNESS_HOME` 指定独立的 Harness home，通过 `COMMERCE_DATA_DIR` 指定 Rust 数据位置。默认框架模式仅做协议连接，不创建业务数据库、不注册商品上架工具。
+
+配置、凭据、会话、构建产物与本地数据均已加入 Git 忽略。
+
+Electron 的本地窗口状态位于 `.harness/electron/`。Harness 在私有 Node 子进程中运行，使用随机 loopback 端口给桌面渲染器提供认证 API；此端口属于应用内部传输，启动器不打开浏览器、不打印认证链接。关闭窗口会依次停止 Host 和 Rust。
+
+## 目录
+
+```text
+apps/desktop                        Electron 主进程与隔离 preload
+scripts/desktop.mjs                 默认桌面启动入口
+apps/commerce/src/desktop-host.ts    私有 Harness Host 生命周期入口
+apps/commerce/src/runtime.ts         官方 Harness renderer/runtime 装配
+apps/commerce/src/plugin.ts          项目 Cordis 插件
+apps/commerce/src/client             Harness 工作台页面与导航扩展
+apps/commerce/src/remote.ts           Host / renderer 共享 API 描述
+packages/harness-integration        Rust 服务注入与样例工具适配
+packages/core-client                Rust 子进程与 JSON-RPC 客户端
+crates/commerce-rpc                 Rust 服务入口，支持 framework-only 模式
+crates/commerce-contracts           Rust 类型与 JSON Schema
+packages/contracts                 自动生成的 TypeScript 契约
+docs/framework.md                  框架范围、设置位置与扩展路径
+docs/architecture.md               跨语言架构与协议约定
+```
+
+## 可选工程样例
+
+先前的商品上架页面、业务 crate 与模拟连接器只保留作协议和持久化验证，默认不启动，不作为当前产品入口。
+
+```powershell
+pnpm example:dev     # 独立 React 样例，http://127.0.0.1:5173
+pnpm example:start   # 构建后的独立样例，http://127.0.0.1:4310
+pnpm demo            # 模拟业务的重启恢复回归演示
+```
+
+这些样例不连接真实平台。当前框架检查不调用真实模型；供应商连通与生成需在用户自行配置模型后另行验证。
+
+样例页面仅供已有协议回归，不构成网页端产品，也不要求新的桌面功能兼容它。
+
+上游 OpenTelemetry 部分依赖的 peer 范围暂不接受 API 1.10，工作区统一固定 `@opentelemetry/api` 为兼容的 1.9.1。

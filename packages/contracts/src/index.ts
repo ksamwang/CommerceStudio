@@ -1,0 +1,6 @@
+export type { CommerceProtocol } from './generated.js';
+export type { DesktopBridge, DesktopSelection } from './desktop.js';
+import type { CommerceProtocol } from './generated.js';
+export type Product = CommerceProtocol['product.create']['result'];
+export type ListingTask = CommerceProtocol['task.get']['result'];
+export type CreateProduct = CommerceProtocol['product.create']['params'];

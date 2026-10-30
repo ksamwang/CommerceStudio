@@ -1,0 +1,485 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CommerceProtocol",
+  "description": "Type-generation input only. Method names and payloads originate in Rust.",
+  "type": "object",
+  "properties": {
+    "core.health": {
+      "$ref": "#/$defs/Method"
+    },
+    "product.create": {
+      "$ref": "#/$defs/Method2"
+    },
+    "task.advance": {
+      "$ref": "#/$defs/Method4"
+    },
+    "task.approve": {
+      "$ref": "#/$defs/Method6"
+    },
+    "task.create": {
+      "$ref": "#/$defs/Method3"
+    },
+    "task.get": {
+      "$ref": "#/$defs/Method4"
+    },
+    "task.list": {
+      "$ref": "#/$defs/Method5"
+    }
+  },
+  "required": [
+    "core.health",
+    "product.create",
+    "task.create",
+    "task.get",
+    "task.list",
+    "task.advance",
+    "task.approve"
+  ],
+  "$defs": {
+    "ApproveTask": {
+      "type": "object",
+      "properties": {
+        "expectedDraftHash": {
+          "type": "string"
+        },
+        "taskId": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "taskId",
+        "expectedDraftHash"
+      ]
+    },
+    "CreateProduct": {
+      "type": "object",
+      "properties": {
+        "currency": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "priceMinor": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "sku": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "sku",
+        "name",
+        "priceMinor",
+        "currency"
+      ]
+    },
+    "CreateTask": {
+      "type": "object",
+      "properties": {
+        "productId": {
+          "type": "string"
+        },
+        "storeId": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "productId",
+        "storeId"
+      ]
+    },
+    "Empty": {
+      "type": "object",
+      "additionalProperties": false
+    },
+    "Health": {
+      "type": "object",
+      "properties": {
+        "applicationVersion": {
+          "type": "string"
+        },
+        "connector": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mode": {
+          "type": "string"
+        },
+        "protocolVersion": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "protocolVersion",
+        "applicationVersion",
+        "mode"
+      ]
+    },
+    "ListingDraft": {
+      "type": "object",
+      "properties": {
+        "currency": {
+          "type": "string"
+        },
+        "priceMinor": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "sku": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "sku",
+        "title",
+        "priceMinor",
+        "currency"
+      ]
+    },
+    "ListingTask": {
+      "type": "object",
+      "properties": {
+        "approvedHash": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "connectorId": {
+          "type": "string"
+        },
+        "createdAt": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "definitionId": {
+          "type": "string"
+        },
+        "definitionVersion": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "draft": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ListingDraft"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "draftHash": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "input": {
+          "$ref": "#/$defs/Product"
+        },
+        "lastError": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "leaseOwner": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "leaseUntil": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "productId": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/TaskStatus"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/StepRecord"
+          }
+        },
+        "storeId": {
+          "type": "string"
+        },
+        "submission": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Submission"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "updatedAt": {
+          "type": "integer",
+          "format": "int64"
+        }
+      },
+      "required": [
+        "id",
+        "definitionId",
+        "definitionVersion",
+        "connectorId",
+        "storeId",
+        "productId",
+        "input",
+        "status",
+        "createdAt",
+        "updatedAt",
+        "steps"
+      ]
+    },
+    "Method": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/Empty"
+        },
+        "result": {
+          "$ref": "#/$defs/Health"
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method2": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/CreateProduct"
+        },
+        "result": {
+          "$ref": "#/$defs/Product"
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method3": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/CreateTask"
+        },
+        "result": {
+          "$ref": "#/$defs/ListingTask"
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method4": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/TaskId"
+        },
+        "result": {
+          "$ref": "#/$defs/ListingTask"
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method5": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/Empty"
+        },
+        "result": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ListingTask"
+          }
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method6": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/ApproveTask"
+        },
+        "result": {
+          "$ref": "#/$defs/ListingTask"
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Product": {
+      "type": "object",
+      "properties": {
+        "createdAt": {
+          "type": "integer",
+          "format": "int64"
+        },
+        "currency": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "priceMinor": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "revision": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "sku": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "revision",
+        "sku",
+        "name",
+        "priceMinor",
+        "currency",
+        "createdAt"
+      ]
+    },
+    "StepRecord": {
+      "type": "object",
+      "properties": {
+        "attempts": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "id": {
+          "type": "string"
+        },
+        "operationKey": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/StepStatus"
+        }
+      },
+      "required": [
+        "id",
+        "status",
+        "attempts",
+        "operationKey"
+      ]
+    },
+    "StepStatus": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "running",
+        "completed"
+      ]
+    },
+    "Submission": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "operationKey": {
+          "type": "string"
+        },
+        "platform": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/SubmissionStatus"
+        }
+      },
+      "required": [
+        "id",
+        "platform",
+        "status",
+        "operationKey"
+      ]
+    },
+    "SubmissionStatus": {
+      "type": "string",
+      "enum": [
+        "accepted",
+        "processing",
+        "published",
+        "rejected"
+      ]
+    },
+    "TaskId": {
+      "type": "object",
+      "properties": {
+        "taskId": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "taskId"
+      ]
+    },
+    "TaskStatus": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "running",
+        "waiting_for_review",
+        "submitted",
+        "completed",
+        "rejected",
+        "needs_reconciliation"
+      ]
+    }
+  }
+}

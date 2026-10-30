@@ -1,0 +1,13 @@
+/** Desktop IPC belongs to the Electron shell; Rust RPC remains separate. */
+export interface DesktopSelection {
+  id: string;
+  path: string;
+  kind: 'file' | 'directory';
+}
+export interface DesktopBridge {
+  readonly version: 1;
+  chooseFile(): Promise<DesktopSelection | null>;
+  chooseDirectory(): Promise<DesktopSelection | null>;
+  reveal(id: string): Promise<void>;
+  openDirectory(id: string): Promise<void>;
+}

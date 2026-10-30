@@ -1,0 +1,232 @@
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import { fork, type ChildProcess } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync } from 'node:fs';
+import { realpath, stat } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import type { DesktopSelection } from '@commerce/contracts';
+
+const root = fileURLToPath(new URL('../../../', import.meta.url));
+const stateDir = resolve(process.env.COMMERCE_HARNESS_HOME ?? join(root, '.harness'));
+mkdirSync(join(stateDir, 'electron'), { recursive: true });
+app.setPath('userData', join(stateDir, 'electron'));
+app.setName('CommerceStudio');
+const primaryInstance = app.requestSingleInstanceLock();
+let window: BrowserWindow | undefined;
+let host: ChildProcess | undefined;
+let origin = '';
+let stopping = false;
+let stopped = false;
+if (!primaryInstance) {
+  stopped = true;
+  app.quit();
+}
+let corePid: number | undefined;
+const selections = new Map<string, DesktopSelection>();
+
+const redact = (value: string) => value.replace(/([?&]token=)[^\s&]+/g, '$1[redacted]');
+async function startHost(): Promise<string> {
+  const node = process.env.COMMERCE_NODE_BIN;
+  if (!node) throw new Error('请通过 pnpm start 启动桌面应用。');
+  host = fork(join(root, 'apps/commerce/dist/desktop-host.js'), [], {
+    execPath: node,
+    cwd: root,
+    windowsHide: true,
+    stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+    env: { ...process.env, DSH_TELEMETRY_DISABLED: '1' },
+  });
+  const child = host;
+  // Never forward the Host's authenticated launch URL to a terminal or log.
+  child.stdout?.resume();
+  child.stderr?.on('data', (chunk: Buffer) => process.stderr.write(redact(chunk.toString())));
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Harness 启动超时。')), 45_000);
+    child.once('error', (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
+    child.once('exit', (code) => {
+      clearTimeout(timer);
+      if (!stopping) {
+        reject(new Error(`Harness 已退出 (${code})。`));
+        if (window) {
+          dialog.showErrorBox('CommerceStudio', '本地服务已停止，请重新启动应用。');
+          app.exit(1);
+        }
+      }
+    });
+    child.on('message', (message: unknown) => {
+      if (
+        typeof message !== 'object' ||
+        message === null ||
+        !('type' in message) ||
+        message.type !== 'ready' ||
+        !('url' in message) ||
+        typeof message.url !== 'string'
+      )
+        return;
+      const url = new URL(message.url);
+      if (url.protocol !== 'http:' || url.hostname !== '127.0.0.1') {
+        clearTimeout(timer);
+        reject(new Error('无效的本地 Host 地址。'));
+        return;
+      }
+      if ('corePid' in message && typeof message.corePid === 'number') corePid = message.corePid;
+      clearTimeout(timer);
+      origin = url.origin;
+      resolve(url.href);
+    });
+  });
+}
+
+async function stopHost(): Promise<void> {
+  const child = host;
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  await new Promise<void>((resolve) => {
+    const timer = setTimeout(() => {
+      child.kill();
+    }, 8000);
+    child.once('close', () => {
+      clearTimeout(timer);
+      resolve();
+    });
+    if (child.connected) child.send({ type: 'shutdown' });
+    else child.kill();
+  });
+}
+
+function registerNativeFiles() {
+  const handle = (channel: string, action: (argument: unknown) => unknown) => {
+    ipcMain.handle(channel, (event, argument: unknown) => {
+      if (
+        !window ||
+        event.sender !== window.webContents ||
+        event.senderFrame !== window.webContents.mainFrame ||
+        new URL(event.senderFrame.url).origin !== origin
+      )
+        throw new Error('Untrusted desktop IPC sender.');
+      return action(argument);
+    });
+  };
+  let picker: Promise<DesktopSelection | null> | undefined;
+  let pickerKind: DesktopSelection['kind'] | undefined;
+  const pick = (kind: DesktopSelection['kind']) => {
+    if (picker) {
+      if (kind !== pickerKind) throw new Error('请先完成当前文件选择。');
+      return picker;
+    }
+    pickerKind = kind;
+    picker = (async () => {
+      const result = await dialog.showOpenDialog(window!, {
+        properties: kind === 'directory' ? ['openDirectory', 'createDirectory'] : ['openFile'],
+      });
+      if (result.canceled || !result.filePaths[0]) return null;
+      const path = await realpath(result.filePaths[0]);
+      const selection = { id: randomUUID(), path, kind };
+      selections.set(selection.id, selection);
+      return selection;
+    })().finally(() => {
+      picker = undefined;
+      pickerKind = undefined;
+    });
+    return picker;
+  };
+  const selected = async (id: unknown) => {
+    const entry = typeof id === 'string' ? selections.get(id) : undefined;
+    if (!entry) throw new Error('请先选择本地文件或目录。');
+    if ((await realpath(entry.path)) !== entry.path)
+      throw new Error('本地路径已改变，请重新选择。');
+    await stat(entry.path);
+    return entry;
+  };
+  handle('commerce:file:pick', () => pick('file'));
+  handle('commerce:directory:pick', () => pick('directory'));
+  handle('commerce:path:reveal', async (id) => shell.showItemInFolder((await selected(id)).path));
+  handle('commerce:directory:open', async (id) => {
+    const entry = await selected(id);
+    if (entry.kind !== 'directory' || !(await stat(entry.path)).isDirectory())
+      throw new Error('请选择目录。');
+    const error = await shell.openPath(entry.path);
+    if (error) throw new Error(error);
+  });
+}
+
+app.on('before-quit', (event) => {
+  if (stopped) return;
+  event.preventDefault();
+  if (stopping) return;
+  stopping = true;
+  void stopHost().finally(() => {
+    stopped = true;
+    app.quit();
+  });
+});
+app.on('window-all-closed', () => app.quit());
+app.on('second-instance', () => {
+  if (window?.isMinimized()) window.restore();
+  window?.show();
+  window?.focus();
+});
+for (const signal of ['SIGINT', 'SIGTERM'] as const) process.on(signal, () => app.quit());
+
+export const desktopReady = !primaryInstance
+  ? Promise.resolve(undefined)
+  : app
+      .whenReady()
+      .then(async () => {
+        const url = await startHost();
+        if (stopping) return;
+        console.log('[CommerceStudio] Desktop Host ready.');
+        window = new BrowserWindow({
+          title: 'CommerceStudio',
+          width: 1360,
+          height: 900,
+          minWidth: 1000,
+          minHeight: 680,
+          show: false,
+          backgroundColor: '#fafafa',
+          webPreferences: {
+            preload: fileURLToPath(new URL('./preload.cjs', import.meta.url)),
+            nodeIntegration: false,
+            contextIsolation: true,
+            sandbox: true,
+            webviewTag: false,
+          },
+        });
+        window.removeMenu();
+        window.webContents.on('did-fail-load', (_event, code, description) =>
+          console.error(`[CommerceStudio] Renderer load failed (${code}): ${description}`),
+        );
+        window.webContents.on('render-process-gone', (_event, details) =>
+          console.error(`[CommerceStudio] Renderer stopped: ${details.reason}`),
+        );
+        window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) =>
+          callback(false),
+        );
+        window.webContents.session.setPermissionCheckHandler(() => false);
+        window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+        window.webContents.on('will-navigate', (event, target) => {
+          if (new URL(target).origin !== origin) event.preventDefault();
+        });
+        window.webContents.on('page-title-updated', (event) => {
+          event.preventDefault();
+          window?.setTitle('CommerceStudio');
+        });
+        registerNativeFiles();
+        window.show();
+        await window.loadURL(url);
+        window.show();
+        window.focus();
+        console.log('[CommerceStudio] Desktop window loaded.');
+        return { window, hostPid: host!.pid!, corePid: corePid! };
+      })
+      .catch(async (error: unknown) => {
+        stopping = true;
+        await stopHost();
+        dialog.showErrorBox(
+          'CommerceStudio 启动失败',
+          redact(error instanceof Error ? error.message : String(error)),
+        );
+        app.exit(1);
+      });

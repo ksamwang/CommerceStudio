@@ -1,0 +1,9 @@
+node_modules
+dist
+target
+.commerce-data
+.harness
+pnpm-lock.yaml
+Cargo.lock
+packages/contracts/schema.json
+packages/contracts/src/generated.ts

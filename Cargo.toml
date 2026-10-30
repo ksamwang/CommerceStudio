@@ -1,0 +1,25 @@
+[workspace]
+members = ["crates/*", "connectors/mock"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+publish = false
+
+[workspace.dependencies]
+commerce-contracts = { path = "crates/commerce-contracts" }
+commerce-core = { path = "crates/commerce-core" }
+commerce-storage = { path = "crates/commerce-storage" }
+commerce-connector-mock = { path = "connectors/mock" }
+async-trait = "0.1.92"
+schemars = "1.2.3"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.10.9"
+sqlx = { version = "0.8.6", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
+thiserror = "2"
+tokio = { version = "1.54.1", features = ["macros", "rt-multi-thread", "io-std", "io-util", "sync", "time"] }
+uuid = { version = "1.29.0", features = ["v4"] }
+tempfile = "3"

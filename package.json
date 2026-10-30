@@ -1,0 +1,38 @@
+{
+  "name": "commerce-studio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.25.0",
+  "engines": {
+    "node": ">=24.11.0 <25"
+  },
+  "scripts": {
+    "format": "prettier --write . && cargo fmt --all",
+    "format:check": "prettier --check . && cargo fmt --all --check",
+    "build:core": "cargo build -p commerce-rpc",
+    "contracts:generate": "node scripts/generate-contracts.mjs",
+    "contracts:check": "node scripts/generate-contracts.mjs --check",
+    "build:ts": "pnpm -r build",
+    "build": "pnpm build:core && pnpm contracts:generate && pnpm build:ts",
+    "check": "cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && pnpm build && pnpm contracts:check && node scripts/check-boundaries.mjs && vitest run",
+    "test": "cargo test --workspace && vitest run",
+    "demo": "pnpm build && node scripts/demo.mjs",
+    "dev": "pnpm build && node scripts/desktop.mjs",
+    "start": "node scripts/desktop.mjs",
+    "harness": "pnpm dev",
+    "check:framework": "node scripts/check-framework.mjs",
+    "check:desktop": "node scripts/check-desktop.mjs",
+    "example:dev": "pnpm build && node scripts/dev-example.mjs",
+    "example:start": "node apps/commerce/dist/server.js --serve-ui"
+  },
+  "devDependencies": {
+    "@commerce/core-client": "workspace:*",
+    "@commerce/harness-integration": "workspace:*",
+    "@types/node": "24.19.2",
+    "json-schema-to-typescript": "16.0.0",
+    "prettier": "3.9.10",
+    "typescript": "6.0.3",
+    "vitest": "5.0.5"
+  }
+}
