@@ -9,6 +9,7 @@
 ```mermaid
 flowchart TB
   DESKTOP[Electron 主进程] --> NATIVE[原生文件与目录操作]
+  DESKTOP --> BROWSER[独立分区的 Chromium 浏览器 Guest]
   DESKTOP --> RENDERER[隔离的 Harness 渲染器]
   DESKTOP --> HOST[私有 Node Harness Host]
   RENDERER --> GATEWAY[Harness API Gateway]
@@ -24,6 +25,12 @@ flowchart TB
 默认入口为 `pnpm dev` / `pnpm start`，打开 Electron 窗口。Electron 使用系统 Node fork Harness Host，Host 使用官方渲染器组合，认证 API 仅在随机 loopback 端口上运行。上游 `web` profile 与 `dsh.client.platform: web` 是内部渲染器名称，不是兼容网页端的承诺。项目插件将通过握手校验的 Rust 客户端作为 `ctx.commerceCore` 提供给扩展；Rust 默认使用 framework-only 模式，只开放健康检查，不打开业务数据库或加载模拟连接器。
 
 已实现工作台导航和页面，使用 `main` / `sidebar.panellist` Slots。页面通过共享 Typert contribution 调用 `commerceFramework/health`，由 Host 转到 Rust `core.health`，沿用 Harness 认证与严格参数校验。原生文件操作经独立 preload IPC 到 Electron 主进程，按窗口、主 frame、origin 和已选路径 ID 校验。
+
+应用内浏览器复用 Harness `ui-sidebar-browser` 面板。Electron 主进程管理 Guest 租约、工作区内存分区、导航策略与释放；应用 renderer 仅能挂载获准 Guest，外部网页不加载应用 preload、不访问 Node 或 Harness 内部 Host。浏览器基础设施不进入 Rust 业务层，也不注册店铺自动化工具。
+
+默认用户文件工作区属于 CommerceStudio，位于系统文档目录下的 `CommerceStudio/default-workspace`。Electron 传递系统文档路径，Host 在提供渲染入口前通过公开 Workspace Registry 初始化；仓库 cwd 与用户文件目录各自独立。已有路径的变更属于关闭应用后的显式迁移：保持 workspace/session ID，只重定位 registry 与 Session header，不重写历史事件，不重置模型设置与凭据。离线迁移有原件备份、格式校验和中断恢复，详见 `docs/framework.md`。
+
+品牌与账号装配也属于项目扩展：profile overlay 停用官方品牌、账号界面、账号 API 和账号模型提供方，保留 API Key 提供方、凭据与设置。侧栏与会话品牌通过公开 Slots 注册，官方欢迎说明通过 Slot priority 替换为自动完成步骤；模型首次引导使用公开 `credentialOnboarding: false` 配置停用。独立设置齿轮复用上游 fallback launcher，无需登录。内部 Host 认证继续保留，用户模型配置、凭据与会话不迁移、不重置。品牌源文件位于 `assets/brand/`，PNG / ICO 由锁定依赖的生成器产生。
 
 独立 React 页面与 HTTP 适配保留为 `example:*` 工程样例，不属于产品客户端。关闭桌面窗口时，Electron → Harness → Rust 依次退出。
 

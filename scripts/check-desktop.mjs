@@ -17,6 +17,8 @@ const env = {
   COMMERCE_NODE_BIN: process.execPath,
   COMMERCE_HARNESS_HOME: join(temporary, 'harness'),
   COMMERCE_DATA_DIR: join(temporary, 'business'),
+  COMMERCE_DOCUMENTS_DIR: join(temporary, 'Documents'),
+  COMMERCE_WORKSPACE_DIR: '',
   COMMERCE_SMOKE_DIRECTORY: directory,
 };
 delete env.ELECTRON_RUN_AS_NODE;

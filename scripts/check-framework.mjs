@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, readFile, readdir, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { zstdDecompressSync } from 'node:zlib';
+import { migrateWorkspace } from './migrate-workspace.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const temporary = await mkdtemp(join(tmpdir(), 'commerce-framework-smoke-'));
@@ -27,6 +29,8 @@ function launch(extraEnv = {}) {
       ...process.env,
       COMMERCE_HARNESS_HOME: home,
       COMMERCE_DATA_DIR: data,
+      COMMERCE_DOCUMENTS_DIR: join(temporary, 'Documents'),
+      COMMERCE_WORKSPACE_DIR: '',
       DSH_TELEMETRY_DISABLED: '1',
       FRAMEWORK_TEST_PORT: String(port),
       ...extraEnv,
@@ -113,9 +117,13 @@ function launch(extraEnv = {}) {
 try {
   const first = launch();
   const status = await first.ready;
+  const workspacePath = join(temporary, 'Documents', 'CommerceStudio', 'default-workspace');
+  assert.equal(status.workspace.path, workspacePath);
+  assert.equal(existsSync(join(temporary, 'Documents', 'deepseek-harness')), false);
   assert.equal(status.health.mode, 'framework');
   assert.equal(status.health.connector, null);
   assert.equal(status.businessToolsRegistered, false);
+  assert.equal(status.accountModelDisabled, true, 'Account-only model provider must be disabled.');
   assert(
     Object.values(status.services).every(Boolean),
     'Required Harness services must be mounted.',
@@ -134,6 +142,18 @@ try {
   const html = await page.text();
   assert(html.includes('<html'), 'Harness must serve its actual renderer.');
   assert(html.includes('@commerce/app'), 'CommerceStudio client extension must be mounted.');
+  assert(
+    html.includes('@deepseek-ai/dsh-client-ui-sidebar-browser'),
+    'Harness Browser panel must be enabled.',
+  );
+  assert(
+    !html.includes('@deepseek-ai/dsh-client-ui-settings-account'),
+    'Official account UI must be disabled.',
+  );
+  assert(
+    !html.includes('@deepseek-ai/dsh-client-ui-brand-official'),
+    'Official brand must be disabled.',
+  );
   const remote = await fetch(`http://127.0.0.1:${port}/api/commerceFramework/health`, {
     method: 'POST',
     headers: { cookie, 'content-type': 'application/json' },
@@ -166,6 +186,7 @@ try {
   const untrusted = await fetch(`http://127.0.0.1:${port}/api/unknown`, { method: 'POST' });
   assert.equal(untrusted.status, 401);
   const saved = await first.request('save');
+  assert.equal(saved.sessionCwd, workspacePath);
   assert.equal(saved.sessionRestored, true);
   assert.equal(saved.modelEndpoint, 'http://127.0.0.1:1/anthropic');
   assert.equal(await first.stop(), 0);
@@ -176,8 +197,58 @@ try {
   const restored = await second.request('resume');
   assert.equal(restored.sessionRestored, true);
   assert.equal(restored.modelEndpoint, saved.modelEndpoint);
+  assert.deepEqual(restored.workspace, saved.workspace);
+  assert.equal(restored.sessionCwd, workspacePath);
   assert.equal(await second.stop(), 0);
   assert.equal(existsSync(data), false, 'Framework boot must not create business databases.');
+
+  // Exercise relocation against actual Harness artifacts, then resume the same session.
+  const legacyHome = join(temporary, 'legacy-home');
+  const legacyPath = join(temporary, 'legacy-Documents', 'deepseek-harness', 'default-workspace');
+  const newPath = join(temporary, 'legacy-Documents', 'CommerceStudio', 'default-workspace');
+  const legacy = launch({ COMMERCE_HARNESS_HOME: legacyHome, COMMERCE_WORKSPACE_DIR: legacyPath });
+  const legacyStatus = await legacy.ready;
+  const legacySaved = await legacy.request('save');
+  await legacy.stop();
+  await writeFile(join(legacyPath, 'working-file.txt'), 'Keep the workspace file.');
+  const artifactPath = async () => {
+    const files = await readdir(join(legacyHome, 'sessions'), { recursive: true });
+    return join(
+      legacyHome,
+      'sessions',
+      files.find((path) => path.endsWith('.zstd')),
+    );
+  };
+  const before = await readFile(await artifactPath());
+  const eventBytes = (buffer) =>
+    buffer.subarray(zstdDecompressSync(buffer, { info: true }).engine.bytesWritten);
+  const moved = await migrateWorkspace({ home: legacyHome, from: legacyPath, to: newPath });
+  assert.equal(moved.sessions, 1);
+  assert.deepEqual(
+    eventBytes(await readFile(await artifactPath())),
+    eventBytes(before),
+    'Event history must remain byte-identical.',
+  );
+  assert.equal(
+    await readFile(join(newPath, 'working-file.txt'), 'utf8'),
+    'Keep the workspace file.',
+  );
+  assert.equal(
+    await readFile(join(legacyPath, 'working-file.txt'), 'utf8'),
+    'Keep the workspace file.',
+  );
+  assert.equal(
+    (await migrateWorkspace({ home: legacyHome, from: legacyPath, to: newPath })).migrated,
+    false,
+  );
+  const migrated = launch({ COMMERCE_HARNESS_HOME: legacyHome, COMMERCE_WORKSPACE_DIR: newPath });
+  const migratedStatus = await migrated.ready;
+  const migratedSession = await migrated.request('resume');
+  assert.equal(migratedStatus.workspace.id, legacyStatus.workspace.id);
+  assert.equal(migratedSession.sessionCwd, newPath);
+  assert.deepEqual(migratedSession.workspace.sessionIds, legacySaved.workspace.sessionIds);
+  assert.equal(migratedSession.modelEndpoint, legacySaved.modelEndpoint);
+  assert.equal(await migrated.stop(), 0);
 
   const missing = launch({ COMMERCE_CORE_BIN: join(temporary, 'missing-core') });
   await assert.rejects(missing.ready);
@@ -190,6 +261,9 @@ try {
         frameworkGatewayToRust: true,
         modelSettingsPersisted: true,
         sessionResumedAfterRestart: true,
+        commerceWorkspaceDefault: true,
+        workspaceRelocationAndResume: true,
+        sessionEventHistoryPreserved: true,
         rustLifecycle: true,
         businessExamplesDisabled: true,
         missingCoreFailsStartup: true,

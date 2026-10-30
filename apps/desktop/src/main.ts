@@ -6,12 +6,14 @@ import { realpath, stat } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { DesktopSelection } from '@commerce/contracts';
+import { DesktopBrowserGuests } from './browser-guests.js';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const stateDir = resolve(process.env.COMMERCE_HARNESS_HOME ?? join(root, '.harness'));
 mkdirSync(join(stateDir, 'electron'), { recursive: true });
 app.setPath('userData', join(stateDir, 'electron'));
 app.setName('CommerceStudio');
+app.setAppUserModelId('commercestudio.desktop');
 const primaryInstance = app.requestSingleInstanceLock();
 let window: BrowserWindow | undefined;
 let host: ChildProcess | undefined;
@@ -34,7 +36,11 @@ async function startHost(): Promise<string> {
     cwd: root,
     windowsHide: true,
     stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
-    env: { ...process.env, DSH_TELEMETRY_DISABLED: '1' },
+    env: {
+      ...process.env,
+      COMMERCE_DOCUMENTS_DIR: process.env.COMMERCE_DOCUMENTS_DIR ?? app.getPath('documents'),
+      DSH_TELEMETRY_DISABLED: '1',
+    },
   });
   const child = host;
   // Never forward the Host's authenticated launch URL to a terminal or log.
@@ -96,7 +102,7 @@ async function stopHost(): Promise<void> {
   });
 }
 
-function registerNativeFiles() {
+function registerDesktopIpc(browser: DesktopBrowserGuests) {
   const handle = (channel: string, action: (argument: unknown) => unknown) => {
     ipcMain.handle(channel, (event, argument: unknown) => {
       if (
@@ -141,6 +147,10 @@ function registerNativeFiles() {
     return entry;
   };
   handle('commerce:file:pick', () => pick('file'));
+  handle('commerce:browser:acquire', (workspace) =>
+    browser.acquire(window!.webContents, workspace),
+  );
+  handle('commerce:browser:release', (lease) => browser.release(window!.webContents, lease));
   handle('commerce:directory:pick', () => pick('directory'));
   handle('commerce:path:reveal', async (id) => shell.showItemInFolder((await selected(id)).path));
   handle('commerce:directory:open', async (id) => {
@@ -180,6 +190,7 @@ export const desktopReady = !primaryInstance
         console.log('[CommerceStudio] Desktop Host ready.');
         window = new BrowserWindow({
           title: 'CommerceStudio',
+          icon: join(root, 'assets/brand/commerce-studio-app-icon.png'),
           width: 1360,
           height: 900,
           minWidth: 1000,
@@ -191,7 +202,7 @@ export const desktopReady = !primaryInstance
             nodeIntegration: false,
             contextIsolation: true,
             sandbox: true,
-            webviewTag: false,
+            webviewTag: true,
           },
         });
         window.removeMenu();
@@ -205,7 +216,12 @@ export const desktopReady = !primaryInstance
           callback(false),
         );
         window.webContents.session.setPermissionCheckHandler(() => false);
-        window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+        const browser = new DesktopBrowserGuests(() => origin);
+        browser.bind(window);
+        window.webContents.setWindowOpenHandler(({ url }) => {
+          if (browser.allowedNavigation(url)) void shell.openExternal(url).catch(console.error);
+          return { action: 'deny' };
+        });
         window.webContents.on('will-navigate', (event, target) => {
           if (new URL(target).origin !== origin) event.preventDefault();
         });
@@ -213,7 +229,7 @@ export const desktopReady = !primaryInstance
           event.preventDefault();
           window?.setTitle('CommerceStudio');
         });
-        registerNativeFiles();
+        registerDesktopIpc(browser);
         window.show();
         await window.loadURL(url);
         window.show();

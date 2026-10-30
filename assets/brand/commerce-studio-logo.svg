@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="346" height="64" viewBox="0 0 346 64" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">CommerceStudio</title>
+  <desc id="desc">CommerceStudio's C and S monogram with its wordmark.</desc>
+  <g transform="translate(2 0)" stroke-linecap="round">
+    <path d="M34 8h-7C16.507 8 8 16.507 8 27v10c0 10.493 8.507 19 19 19h7" stroke="#202A35" stroke-width="7.5"/>
+    <path d="M53 18H38a7 7 0 0 0 0 14h8a7 7 0 0 1 0 14H31" stroke="#3569D4" stroke-width="6.5"/>
+  </g>
+  <text x="75" y="42.5" fill="#202A35" font-family="Segoe UI, Arial, sans-serif" font-size="30" font-weight="600" letter-spacing="-0.8">CommerceStudio</text>
+</svg>

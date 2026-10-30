@@ -1,8 +1,50 @@
 import electron = require('electron');
 import type { DesktopBridge } from '@commerce/contracts';
+import type {
+  DesktopBrowserBridge,
+  DesktopBrowserLeaseId,
+} from '@deepseek-ai/dsh-client-ui-sidebar-browser/types';
 const { contextBridge, ipcRenderer } = electron;
 
 if (process.isMainFrame) {
+  const listeners = new Map<DesktopBrowserLeaseId, Set<(url: string) => void>>();
+  ipcRenderer.on('commerce:browser:open-requested', (_event, request: unknown) => {
+    if (
+      typeof request !== 'object' ||
+      request === null ||
+      !('lease' in request) ||
+      !('url' in request) ||
+      typeof request.lease !== 'string' ||
+      typeof request.url !== 'string'
+    )
+      return;
+    for (const listener of listeners.get(request.lease as DesktopBrowserLeaseId) ?? []) {
+      try {
+        listener(request.url);
+      } catch (error) {
+        console.error('Browser tab link failed', error);
+      }
+    }
+  });
+  contextBridge.exposeInMainWorld('dshDesktop', {
+    protocolVersion: 1,
+    browser: {
+      acquire: (workspace) => ipcRenderer.invoke('commerce:browser:acquire', workspace),
+      release: (lease) => ipcRenderer.invoke('commerce:browser:release', lease),
+      onOpenRequested: (lease, listener) => {
+        let callbacks = listeners.get(lease);
+        if (!callbacks) {
+          callbacks = new Set();
+          listeners.set(lease, callbacks);
+        }
+        callbacks.add(listener);
+        return () => {
+          callbacks.delete(listener);
+          if (callbacks.size === 0) listeners.delete(lease);
+        };
+      },
+    } satisfies DesktopBrowserBridge,
+  });
   contextBridge.exposeInMainWorld('commerceDesktop', {
     version: 1,
     chooseFile: () => ipcRenderer.invoke('commerce:file:pick'),

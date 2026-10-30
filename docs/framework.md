@@ -32,15 +32,49 @@ preload 在主 frame 暴露 `commerceDesktop`：选择文件、选择目录、�
 
 ## 模型与配置
 
-用户在 Harness **设置 → 模型**配置提供商、API Key、自定义 API 地址、协议与模型列表，在会话输入区选择模型。能力由固定版本的上游插件提供，不创建第二套 LLM 设置。
+用户通过左下角独立齿轮入口 **设置 → 模型**配置提供商、API Key、自定义 API 地址、协议与模型列表，在会话输入区选择模型。能力由固定版本的上游插件提供，不创建第二套 LLM 设置。CommerceStudio 无需账号登录，官方账号界面与账号模型提供方已停用；应用内部 API 认证仍由 Harness 管理。
+
+项目通过 `sidebar.brand.mark`、`sidebar.brand.name` 与 `conversation.hero.brand.mark` Slots 注册自己的 CS Logo，深浅主题共用 SVG 源文件。上游官方欢迎说明用公开 Slot priority 替换，模型强制引导用公开配置关闭；保留用户主动进入模型设置的完整功能。桌面窗口图标来自 `assets/brand/`。
 
 - `.harness/profiles/commerce/package.json`：所用的官方 bundle 与用户插件依赖。
 - `.harness/profiles/commerce/cordis.patch.yml`：用户通过设置界面保存的配置。
-- `.harness/commerce.patch.yml`：启动器生成的项目插件 overlay，每次启动更新；不保存用户设置。
+- `.harness/commerce.patch.yml`：启动器生成的产品装配 overlay（品牌、账号开关、引导与项目插件），每次启动更新；不保存用户设置。
 - `.harness/.credentials.yaml`：由 Harness 本地凭据提供方管理，不提交 Git。
 - `.harness/storages/`：由 Harness 管理的会话等本地状态。
 
 重启只在 profile 不存在时初始化模板，不重置已有模型设置或会话。`COMMERCE_HARNESS_HOME` 可指定独立的 Harness home，默认是项目内 `.harness/`。
+
+## 工作区目录与迁移
+
+用户文件默认保存到系统文档目录下的 `CommerceStudio/default-workspace`。Electron 通过 `app.getPath('documents')` 将真实文档位置传入私有 Host；Host 在交付渲染器入口前，通过公开 `workspaceRegistry.initializeDefault()` 注册自己的默认目录。后续上游界面直接复用该工作区 ID。删除默认工作区后的行为沿用上游，不会每次启动重新创建。
+
+全新配置可用 `COMMERCE_WORKSPACE_DIR` 指定默认工作区的绝对路径。`COMMERCE_DOCUMENTS_DIR` 覆盖其文档父目录，框架与桌面检查均使用临时路径，不会在用户 Documents 下创建测试工作区。环境变量不改变已存在的工作区路径。
+
+旧版本已有工作区时，先关闭 CommerceStudio，再执行离线迁移：
+
+```powershell
+node scripts/migrate-workspace.mjs "E:\AIDEV\CommerceStudio\.harness" "C:\Users\<用户名>\Documents\deepseek-harness\default-workspace" "C:\Users\<用户名>\Documents\CommerceStudio\default-workspace"
+```
+
+该工具仅适配当前固定上游版本的 workspace v2 与 Session v4 磁盘格式，因为公开 API 中目录和会话 header 均不可修改。迁移保留工作区/会话 ID、归属顺序、标题和模型配置；只更新登记路径与 session header 的 cwd，历史事件和其中的历史路径原样保留。会话按新目录重新分组，派生 projection cache 移入备份后由 Harness 重建。
+
+用户文件复制到新目录，原文件保留。目标有文件、未知格式、损坏压缩帧或符号链接时拒绝覆盖。旧会话原件、registry 和派生缓存保存在 `.harness/backups/workspace-<id>/`。迁移过程有 pending 标记，未完成时 Host 拒绝启动，避免加载半迁移状态；普通失败自动回滚。进程中断后可恢复：
+
+```powershell
+node scripts/migrate-workspace.mjs "E:\AIDEV\CommerceStudio\.harness" --restore
+```
+
+该恢复命令只处理 pending 事务；复制出的用户文件保留，不做删除。迁移工具必须在应用关闭时运行。
+
+## 应用内浏览器
+
+产品 overlay 显式启用 `ui-sidebar-browser`。会话右侧的「开始」页与新标签页复用 Harness 的浏览器入口、地址校验、导航、标题和标签状态；没有新增浏览器前端。Electron preload 只提供上游 `DesktopBrowserBridge` 协议的 acquire / release / onOpenRequested，通过 `dshDesktop.browser` 供该插件使用。
+
+主进程 `DesktopBrowserGuests` 为每个页签颁发租约，挂载时核对 owner、分区与唯一租约，覆盖 renderer 提供的 webPreferences，移除 preload。Guest 使用 sandbox、contextIsolation 与 webSecurity，禁止 Node、嵌套 webview、设备权限、下载和原生弹窗。HTTP(S) popup 转为新的 Harness 标签页；用户主动点击工具栏的外部打开按钮才交给系统浏览器。
+
+工作区路径在 Windows 上规范化并忽略大小写，同一工作区内的页签共享仅驻内存的站点分区，其他工作区分开。该分区与应用身份分区独立，并阻断当前 Harness Host 端口上的 loopback 别名请求。关闭页签、应用 renderer 重载或退出会释放对应 guest。重启保留上游保存的标题与 URL，需手动恢复页面；Cookie、页面内存与未保存的表单不会跨进程恢复。
+
+本阶段提供用户操作的浏览器面板。网页内容没有自动进入模型上下文，也没有注册浏览器 Agent 工具；店铺操作和自动化仍属后续工作。主进程策略与 preload 浏览器桥适配自上游固定提交，许可证见 `THIRD_PARTY_NOTICES.md`。
 
 ## 框架验收
 
@@ -53,8 +87,9 @@ preload 在主 frame 暴露 `commerceDesktop`：选择文件、选择目录、�
 5. Rust 协议连通，随宿主退出；缺少 Rust 可执行文件时启动失败。
 6. 默认未注册样例业务工具，也未创建业务数据库。
 7. 工作台扩展进入渲染图，真实 Gateway 请求能调用 Rust，额外参数被拒绝。
+8. 全新默认工作区使用 CommerceStudio 目录；旧工作区迁移后保留 ID、历史事件与模型设置，原会话可以恢复，重复迁移不会重写数据。
 
-`pnpm check:desktop` 启动真实 Electron 和 Harness，验证工作台渲染、Rust 状态、双向会话导航、隔离设置、文件选择结果与取消、非法选择 ID 拒绝、上游工作区选择桥和关闭窗口后的进程退出。此自动化检查只在测试 fixture 替换系统对话框返回值和系统打开动作，不实际打开用户文件。Windows 另行实测了原生目录对话框弹出与取消。
+`pnpm check:desktop` 启动真实 Electron 和 Harness，验证工作台渲染、Rust 状态、双向会话导航、隔离设置、文件选择结果与取消、非法选择 ID 拒绝、上游工作区选择桥和关闭窗口后的进程退出。它同时验证无登录/欢迎弹窗、独立设置与 API Key 编辑入口、自有品牌、侧栏折叠和深色主题。浏览器使用带 `X-Frame-Options: DENY` 的本地测试页面验证真实 Chromium、导航、多标签、保活、Guest 隔离和未授权挂载拒绝，无需访问外部站点。此自动化检查只在测试 fixture 替换系统对话框返回值和系统打开动作，不实际打开用户文件。Windows 另行实测了原生目录对话框弹出与取消。
 
 这不代表模型供应商连接或真实模型生成已验证。真实模型验证在用户通过设置页配置自己的提供商后进行。
 

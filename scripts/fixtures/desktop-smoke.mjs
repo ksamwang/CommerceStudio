@@ -1,9 +1,13 @@
 // Real Electron integration test; native dialogs are stubbed only in this fixture.
 import assert from 'node:assert/strict';
-import { writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { readFile, writeFile } from 'node:fs/promises';
+import { extname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
-import { app, dialog, shell } from 'electron';
+import { app, dialog, nativeImage, nativeTheme, shell } from 'electron';
+import { checkBrowser } from './browser-smoke.mjs';
+
+nativeTheme.themeSource = 'light';
 
 let status;
 let failure;
@@ -41,23 +45,101 @@ void import('../../apps/desktop/dist/main.js')
     const { window } = runtime;
     const web = window.webContents;
     const evaluate = (source) => web.executeJavaScript(source);
-    const deadline = Date.now() + 20_000;
-    while (!(await evaluate('Boolean(document.querySelector(".commerce-dot.ready"))'))) {
-      assert(Date.now() < deadline, 'Workbench must display the Rust health response.');
-      await delay(100);
-    }
-    // Dismiss upstream first-run notices in the disposable test profile.
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const dismissed = await evaluate(`(() => {
-        const dialog = document.querySelector('[role=dialog]');
-        const button = dialog?.querySelector('button[aria-label="关闭"]')
-          ?? [...(dialog?.querySelectorAll('button') ?? [])].find(b => b.textContent.trim() === '继续');
-        button?.click();
-        return Boolean(button);
-      })()`);
-      if (!dismissed) break;
-      await delay(150);
-    }
+    const waitFor = async (source, message) => {
+      const deadline = Date.now() + 20_000;
+      while (!(await evaluate(source))) {
+        assert(Date.now() < deadline, message);
+        await delay(100);
+      }
+    };
+    const screenshot = async (suffix = '') => {
+      const path = process.env.COMMERCE_SMOKE_SCREENSHOT;
+      if (!path) return;
+      const extension = extname(path);
+      const target = suffix ? path.slice(0, -extension.length) + suffix + extension : path;
+      await writeFile(target, (await web.capturePage()).toPNG());
+    };
+    await waitFor('Boolean(document.querySelector(".commerce-dot.ready"))', 'Rust health response');
+    await waitFor('Boolean(document.querySelector(".commerce-brand-name"))', 'Own sidebar brand');
+    const workspaceState = JSON.parse(
+      await readFile(join(process.env.COMMERCE_HARNESS_HOME, 'storages/workspace.json'), 'utf8'),
+    );
+    const defaultWorkspace =
+      workspaceState.tables.workspaces[workspaceState.global.defaultWorkspaceId];
+    assert.equal(
+      defaultWorkspace.path,
+      join(process.env.COMMERCE_DOCUMENTS_DIR, 'CommerceStudio', 'default-workspace'),
+    );
+    await delay(600);
+    assert.equal(
+      await evaluate('Boolean(document.querySelector("[role=dialog]"))'),
+      false,
+      'A new desktop profile must start without official login or welcome dialogs.',
+    );
+    assert.equal(
+      await evaluate('document.querySelector(".commerce-brand-name").textContent'),
+      'CommerceStudio',
+    );
+    assert.equal(
+      await evaluate('Boolean(document.querySelector(".commerce-desktop-badge"))'),
+      false,
+    );
+    assert.equal(
+      await evaluate('/登录|登入|预览版说明|DeepSeek Harness/.test(document.body.innerText)'),
+      false,
+    );
+    const icon = nativeImage.createFromPath(
+      fileURLToPath(new URL('../../assets/brand/commerce-studio-app-icon.png', import.meta.url)),
+    );
+    assert.equal(icon.getSize().width, 256, 'Electron must decode the native icon.');
+    await screenshot();
+
+    // Account UI is absent, but the upstream standalone settings launcher must work.
+    await evaluate('document.querySelector("button[aria-label=设置]").click()');
+    await waitFor('Boolean(document.querySelector("[role=dialog]"))', 'Standalone settings dialog');
+    await evaluate(
+      '[...document.querySelectorAll("[role=dialog] nav button")].find(b => b.textContent.trim() === "模型").click()',
+    );
+    await waitFor(
+      'document.querySelector("[role=dialog]").innerText.includes("DeepSeek")',
+      'Model configuration',
+    );
+    assert.equal(
+      await evaluate(
+        '/登录|DeepSeek Account|DeepSeek 账号/.test(document.querySelector("[role=dialog]").innerText)',
+      ),
+      false,
+    );
+    await waitFor(
+      'Boolean(document.querySelector("[role=dialog] input[type=password]"))',
+      'API Key editor',
+    );
+    await screenshot('-models');
+    await evaluate(
+      '[...document.querySelectorAll("[role=dialog] button")].find(b => b.textContent.trim() === "关闭").click()',
+    );
+    await waitFor('!document.querySelector("[role=dialog]")', 'Settings closes');
+    await evaluate('document.querySelector("button[aria-label=收起侧边栏]").click()');
+    await waitFor(
+      'Boolean(document.querySelector("button[aria-label=打开侧边栏]")) && !document.querySelector(".commerce-brand-name")',
+      'Collapsed sidebar',
+    );
+    assert.equal(
+      await evaluate(
+        'document.querySelector(".commerce-brand-mark svg").getAttribute("aria-label")',
+      ),
+      'CommerceStudio',
+    );
+    await screenshot('-collapsed');
+    await evaluate('document.querySelector("button[aria-label=设置]").click()');
+    await waitFor(
+      'Boolean(document.querySelector("[role=dialog]"))',
+      'Collapsed standalone settings',
+    );
+    await evaluate(
+      '[...document.querySelectorAll("[role=dialog] button")].find(b => b.textContent.trim() === "关闭").click()',
+    );
+    await evaluate('document.querySelector("button[aria-label=打开侧边栏]").click()');
     assert.equal(await evaluate('typeof require'), 'undefined');
     assert.equal(await evaluate('window.commerceDesktop.version'), 1);
     assert(web.getLastWebPreferences().sandbox);
@@ -88,25 +170,48 @@ void import('../../apps/desktop/dist/main.js')
     );
     // Verify both navigation directions, keeping the upstream conversation intact.
     await evaluate('document.querySelector(".commerce-assistant button").click()');
-    await delay(100);
+    await waitFor(
+      `Boolean(document.querySelector('[data-slot="conversation.hero.brand.mark"] .commerce-brand-mark'))`,
+      'Own conversation brand',
+    );
     assert.equal(await evaluate('Boolean(document.querySelector(".commerce-workbench"))'), false);
+    await screenshot('-conversation');
+    assert.equal(await evaluate('document.body.innerText.includes("deepseek-harness")'), false);
+    const browserChecks = await checkBrowser(window, { waitFor, screenshot });
     await evaluate(
       '[...document.querySelectorAll("nav button")].find(b=>b.getAttribute("aria-label")==="工作台" || b.textContent.includes("工作台"))?.click()',
     );
     await delay(100);
     assert.equal(await evaluate('Boolean(document.querySelector(".commerce-workbench"))'), true);
-    if (process.env.COMMERCE_SMOKE_SCREENSHOT) {
-      await delay(100);
-      await writeFile(process.env.COMMERCE_SMOKE_SCREENSHOT, (await web.capturePage()).toPNG());
-    }
+    const lightBackground = await evaluate(
+      'getComputedStyle(document.querySelector(".commerce-workbench")).backgroundColor',
+    );
+    const lightStroke = await evaluate(
+      'getComputedStyle(document.querySelector(".commerce-brand-mark svg path:last-child")).stroke',
+    );
+    nativeTheme.themeSource = 'dark';
+    await waitFor(
+      `getComputedStyle(document.querySelector('.commerce-workbench')).backgroundColor !== ${JSON.stringify(lightBackground)}`,
+      'Workbench follows dark theme',
+    );
+    await waitFor(
+      `getComputedStyle(document.querySelector('.commerce-brand-mark svg path:last-child')).stroke !== ${JSON.stringify(lightStroke)}`,
+      'Logo follows dark theme',
+    );
+    await screenshot('-dark');
     status = {
       hostPid: runtime.hostPid,
       corePid: runtime.corePid,
       rendererToRust: true,
       nativeFileBridge: true,
       workspaceNativePicker: true,
+      commerceWorkspaceDefault: true,
       windowLifecycle: true,
       isolatedRenderer: true,
+      ownBrand: true,
+      accountFreeSettings: true,
+      apiKeyEditor: true,
+      ...browserChecks,
       modelCalls: 0,
     };
     window.close();

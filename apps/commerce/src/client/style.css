@@ -2,7 +2,7 @@
   height: 100%;
   overflow: auto;
   color: var(--dsw-alias-label-primary, #20252c);
-  background: var(--dsw-specific-bg, #fafafa);
+  background: var(--dsw-alias-bg-base, #fafafa);
   font:
     14px/1.6 system-ui,
     sans-serif;
@@ -16,13 +16,25 @@
   border-bottom: 1px solid var(--dsw-alias-border-l1, #e7e9ed);
   font-weight: 600;
 }
-.commerce-desktop-badge {
-  font-size: 11px;
-  font-weight: 400;
-  color: var(--dsw-alias-label-tertiary, #687381);
-  border: 1px solid var(--dsw-alias-border-l1, #e0e4e9);
-  border-radius: 6px;
-  padding: 2px 8px;
+.commerce-brand-mark {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--dsw-alias-label-primary, #202a35);
+  --commerce-brand-frame: var(--dsw-alias-label-primary, #202a35);
+  --commerce-brand-flow: light-dark(#3569d4, #8aaff6);
+}
+.commerce-brand-mark svg {
+  width: 100%;
+  height: 100%;
+}
+.commerce-brand-name {
+  font:
+    600 18px/1.2 'Segoe UI',
+    system-ui,
+    sans-serif;
+  letter-spacing: -0.6px;
+  white-space: nowrap;
+  color: var(--dsw-alias-label-primary, #202a35);
 }
 .commerce-content {
   max-width: 860px;
@@ -50,7 +62,7 @@
   border-radius: 14px;
   padding: 26px;
   margin-bottom: 18px;
-  background: var(--dsw-specific-menu, #fff);
+  background: var(--dsw-alias-bg-layer-1, #fff);
 }
 .commerce-card h2 {
   font-size: 16px;
@@ -87,7 +99,7 @@
   white-space: nowrap;
 }
 .commerce-workbench button:hover {
-  background: var(--dsw-alias-fill-l1, #eef2f6);
+  background: var(--dsw-alias-bg-module-platform, #eef2f6);
 }
 .commerce-workbench button:focus-visible {
   outline: 2px solid #4b7edb;
@@ -109,7 +121,7 @@
   margin-top: 22px;
   padding: 18px;
   border-radius: 7px;
-  background: var(--dsw-alias-fill-l1, #f5f7f9);
+  background: var(--dsw-alias-bg-module-platform, #f5f7f9);
   font-size: 12px;
   color: var(--dsw-alias-label-tertiary, #87919c);
 }
@@ -167,8 +179,8 @@
 }
 .commerce-error {
   padding: 14px;
-  background: #fff0ef;
-  color: #a53535;
+  background: color-mix(in srgb, var(--dsw-alias-state-error-primary, #a53535) 10%, transparent);
+  color: var(--dsw-alias-state-error-primary, #a53535);
   border-radius: 7px;
   font-size: 12px;
   overflow-wrap: anywhere;

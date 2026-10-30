@@ -9,6 +9,7 @@
     "runtime:install": "install-electron"
   },
   "dependencies": {
+    "@deepseek-ai/dsh-client-ui-sidebar-browser": "0.2.1-rc.5",
     "@commerce/app": "workspace:*",
     "@commerce/contracts": "workspace:*"
   },

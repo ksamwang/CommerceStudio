@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">CommerceStudio app icon</title>
+  <desc id="desc">A blue rounded square containing the white CommerceStudio symbol.</desc>
+  <rect x="8" y="8" width="240" height="240" rx="56" fill="#3569D4"/>
+  <g transform="translate(38 32) scale(3)" stroke="#FFFFFF" stroke-linecap="round">
+    <path d="M34 8h-7C16.507 8 8 16.507 8 27v10c0 10.493 8.507 19 19 19h7" stroke-width="7.5"/>
+    <path d="M53 18H38a7 7 0 0 0 0 14h8a7 7 0 0 1 0 14H31" stroke-width="6.5"/>
+  </g>
+</svg>

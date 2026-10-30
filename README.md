@@ -17,7 +17,9 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-默认打开 **CommerceStudio 桌面窗口**，进入工作台。可以选择本地文件或目录、在资源管理器中定位、打开目录，以及进入 Harness 会话。通过左下角菜单中的 **设置 → 模型**配置提供商、API Key、自定义 API 地址和模型，再在会话中选择。
+默认打开 **CommerceStudio 桌面窗口**，进入工作台。可以选择本地文件或目录、在资源管理器中定位、打开目录，以及进入 AI 会话。通过左下角独立齿轮入口 **设置 → 模型**配置提供商、API Key、自定义 API 地址和模型，再在会话中选择。应用无需账号登录。
+
+会话右侧的 **开始 → 浏览器**可打开应用内网页；标签栏的 **＋** 可继续新建浏览器、终端或工作区页面。浏览器使用隔离的 Electron Chromium，支持地址输入、前进后退、刷新、多标签及收起保活。网页不接收应用 preload，也不能访问内部 Harness Host。当前站点 Cookie 与存储仅在本次应用运行期间保留。
 
 ```powershell
 pnpm start                           # 打开已构建的桌面应用
@@ -36,6 +38,10 @@ pnpm check:desktop                   # 真实 Electron、工作台、原生文�
 
 可通过 `COMMERCE_HARNESS_HOME` 指定独立的 Harness home，通过 `COMMERCE_DATA_DIR` 指定 Rust 数据位置。默认框架模式仅做协议连接，不创建业务数据库、不注册商品上架工具。
 
+默认文件工作区为系统文档目录下的 `CommerceStudio/default-workspace`，Windows 通常为 `C:\Users\<用户名>\Documents\CommerceStudio\default-workspace`。Electron 读取系统文档位置，支持 Windows 文档目录重定向；不再使用上游的 `deepseek-harness/default-workspace`。开发仓库仍位于自己的项目目录，与存放用户文件的工作区分开。
+
+`COMMERCE_WORKSPACE_DIR` 可指定绝对路径，作为全新配置首次初始化的默认工作区；`COMMERCE_DOCUMENTS_DIR` 可覆盖文档目录，主要用于隔离测试。修改变量不会搬迁已登记的工作区，也不会覆盖用户通过目录选择器添加的工作区。已有旧目录的离线迁移方法见 [框架说明](docs/framework.md#工作区目录与迁移)。
+
 配置、凭据、会话、构建产物与本地数据均已加入 Git 忽略。
 
 Electron 的本地窗口状态位于 `.harness/electron/`。Harness 在私有 Node 子进程中运行，使用随机 loopback 端口给桌面渲染器提供认证 API；此端口属于应用内部传输，启动器不打开浏览器、不打印认证链接。关闭窗口会依次停止 Host 和 Rust。
@@ -49,6 +55,7 @@ apps/commerce/src/desktop-host.ts    私有 Harness Host 生命周期入口
 apps/commerce/src/runtime.ts         官方 Harness renderer/runtime 装配
 apps/commerce/src/plugin.ts          项目 Cordis 插件
 apps/commerce/src/client             Harness 工作台页面与导航扩展
+assets/brand                        自有 SVG Logo、桌面 PNG / ICO 图标
 apps/commerce/src/remote.ts           Host / renderer 共享 API 描述
 packages/harness-integration        Rust 服务注入与样例工具适配
 packages/core-client                Rust 子进程与 JSON-RPC 客户端

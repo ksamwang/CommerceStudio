@@ -7,6 +7,7 @@ import type {} from '@deepseek-ai/dsh-api-gateway/client';
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client';
 import type { DesktopBridge, DesktopSelection } from '@commerce/contracts';
 import { frameworkRemote, type FrameworkHealth } from '../remote.js';
+import { mountBrand } from './brand.js';
 import css from './style.css';
 
 declare global {
@@ -60,7 +61,6 @@ function Workbench(props: WorkbenchProps) {
     <main className="commerce-workbench">
       <div className="commerce-toolbar">
         <span>工作台</span>
-        <span className="commerce-desktop-badge">桌面应用</span>
       </div>
       <div className="commerce-content">
         <div className="commerce-eyebrow">COMMERCE STUDIO</div>
@@ -124,9 +124,7 @@ function Workbench(props: WorkbenchProps) {
         <section className="commerce-card commerce-assistant">
           <div>
             <h2>AI 助手</h2>
-            <p>
-              使用 Harness 会话、工具、MCP 和 Skills。模型与 API Key 在左下角「设置 → 模型」中配置。
-            </p>
+            <p>整理工作内容，与 AI 协作。模型与 API Key 在左下角「设置 → 模型」中配置。</p>
           </div>
           <button onClick={props.conversation}>进入会话 →</button>
         </section>
@@ -173,6 +171,7 @@ function FolderIcon() {
 }
 
 export async function apply(ctx: Context) {
+  mountBrand(ctx);
   await ctx.remote.$mount(frameworkRemote);
   ctx.inject(['remote.commerceFramework'], mountWorkbench);
 }

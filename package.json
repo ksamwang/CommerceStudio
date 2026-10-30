@@ -13,6 +13,7 @@
     "build:core": "cargo build -p commerce-rpc",
     "contracts:generate": "node scripts/generate-contracts.mjs",
     "contracts:check": "node scripts/generate-contracts.mjs --check",
+    "brand:generate": "node scripts/generate-brand-icons.mjs",
     "build:ts": "pnpm -r build",
     "build": "pnpm build:core && pnpm contracts:generate && pnpm build:ts",
     "check": "cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && pnpm build && pnpm contracts:check && node scripts/check-boundaries.mjs && vitest run",
@@ -29,6 +30,7 @@
   "devDependencies": {
     "@commerce/core-client": "workspace:*",
     "@commerce/harness-integration": "workspace:*",
+    "@resvg/resvg-js": "2.6.2",
     "@types/node": "24.19.2",
     "json-schema-to-typescript": "16.0.0",
     "prettier": "3.9.10",

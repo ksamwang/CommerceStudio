@@ -5,6 +5,7 @@ try {
   const runtime = await startHarness(['--no-open', '--port', process.env.FRAMEWORK_TEST_PORT]);
   const { ctx } = runtime;
   const core = ctx.get('commerceCore');
+  const workspace = ctx.get('workspaceRegistry').list()[0];
   const describeModel = () =>
     ctx
       .get('settings')
@@ -25,9 +26,10 @@ try {
           .update(descriptor.ns, { baseURL: 'http://127.0.0.1:1/anthropic' }, descriptor.revision);
         await ctx.get('agents').create({
           sessionId: 'framework-smoke-session',
-          meta: { cwd: process.cwd() },
+          meta: { cwd: workspace.path },
         });
         await ctx.get('sessionPersistence').flush();
+        await workspace.attachSession('framework-smoke-session');
       }
       if (action === 'resume') {
         const handle = await ctx.get('agents').resume({
@@ -41,6 +43,9 @@ try {
         result: {
           modelEndpoint: describeModel()?.value?.baseURL,
           sessionRestored: sessions.some((item) => item.header.id === 'framework-smoke-session'),
+          sessionCwd: sessions.find((item) => item.header.id === 'framework-smoke-session')?.header
+            .cwd,
+          workspace: { id: workspace.id, path: workspace.path, sessionIds: workspace.sessionIds },
         },
       });
     } catch (error) {
@@ -51,6 +56,7 @@ try {
     ready: true,
     health: await core.request('core.health', {}),
     corePid: core.processId,
+    workspace: { id: workspace.id, path: workspace.path },
     services: Object.fromEntries(
       [
         'settings',
@@ -66,6 +72,10 @@ try {
     businessToolsRegistered: ['commerce_create_mock_listing_task', 'commerce_get_task'].some(
       (name) => Boolean(ctx.get('tools').get(name)),
     ),
+    accountModelDisabled: !ctx
+      .get('settings')
+      .describe({ redactSecrets: true })
+      .some((item) => item.ns === 'llm-deepseek-account'),
   });
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none" role="img" aria-label="CommerceStudio">
+  <title>CommerceStudio</title>
+  <g transform="translate(2 0)" stroke-linecap="round">
+    <path d="M34 8h-7C16.507 8 8 16.507 8 27v10c0 10.493 8.507 19 19 19h7" stroke="var(--commerce-brand-frame, #202A35)" stroke-width="7.5"/>
+    <path d="M53 18H38a7 7 0 0 0 0 14h8a7 7 0 0 1 0 14H31" stroke="var(--commerce-brand-flow, #3569D4)" stroke-width="6.5"/>
+  </g>
+</svg>

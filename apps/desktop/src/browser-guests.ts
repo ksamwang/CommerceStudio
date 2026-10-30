@@ -1,0 +1,194 @@
+/** Adapted from DeepSeek Harness desktop/browser-guests.ts (MIT); see THIRD_PARTY_NOTICES.md. */
+import { randomUUID } from 'node:crypto';
+import { normalize } from 'node:path';
+import { session, type BrowserWindow, type Session, type WebContents } from 'electron';
+import type {
+  DesktopBrowserLeaseId,
+  DesktopBrowserOpenRequest,
+  DesktopBrowserReservation,
+} from '@deepseek-ai/dsh-client-ui-sidebar-browser/types';
+
+interface GuestLease {
+  readonly owner: WebContents;
+  readonly partition: string;
+  attached: boolean;
+  guest?: WebContents;
+}
+
+/** Own every browser guest in the main process; partitions never contain Harness credentials. */
+export class DesktopBrowserGuests {
+  private readonly partitions = new Map<string, string>();
+  private readonly leases = new Map<DesktopBrowserLeaseId, GuestLease>();
+
+  constructor(private readonly hostOrigin: () => string) {}
+
+  acquire(owner: WebContents, workspace: unknown): DesktopBrowserReservation {
+    if (typeof workspace !== 'string' || workspace.length === 0 || workspace.length > 4096)
+      throw new Error('Browser requires a workspace identity.');
+    const key = workspace.startsWith('cwd:')
+      ? `cwd:${process.platform === 'win32' ? normalize(workspace.slice(4)).toLowerCase() : normalize(workspace.slice(4))}`
+      : workspace;
+    let partition = this.partitions.get(key);
+    if (!partition) {
+      // No persist: prefix: cookies and site storage last only for this application run.
+      partition = `commerce-browser-${randomUUID()}`;
+      this.configureSession(session.fromPartition(partition));
+      this.partitions.set(key, partition);
+    }
+    const lease = randomUUID() as DesktopBrowserLeaseId;
+    this.leases.set(lease, { owner, partition, attached: false });
+    return { lease, partition };
+  }
+
+  async release(owner: WebContents, id: unknown): Promise<void> {
+    if (typeof id !== 'string') throw new Error('Invalid browser lease.');
+    const key = id as DesktopBrowserLeaseId;
+    const lease = this.leases.get(key);
+    if (!lease) return;
+    if (lease.owner !== owner) throw new Error('Browser belongs to another window.');
+    this.leases.delete(key);
+    if (lease.guest && !lease.guest.isDestroyed()) {
+      const destroyed = new Promise<void>((done) => lease.guest!.once('destroyed', done));
+      lease.guest.close({ waitForBeforeUnload: false });
+      await destroyed;
+    }
+  }
+
+  bind(window: BrowserWindow): void {
+    const owner = window.webContents;
+    owner.on('will-attach-webview', (event, preferences, params) => {
+      const id = params.src?.startsWith('about:blank#')
+        ? params.src.slice('about:blank#'.length)
+        : '';
+      const lease = this.leases.get(id as DesktopBrowserLeaseId);
+      if (
+        !lease ||
+        lease.owner !== owner ||
+        lease.attached ||
+        params.partition !== lease.partition
+      ) {
+        event.preventDefault();
+        return;
+      }
+      lease.attached = true;
+      // Discard every renderer-supplied privilege, preload and policy override.
+      // Retain only Electron's popup dispatch flag, then deny native windows below.
+      for (const key of Object.keys(preferences))
+        if (key !== 'disablePopups') Reflect.deleteProperty(preferences, key);
+      Object.assign(preferences, {
+        partition: lease.partition,
+        nodeIntegration: false,
+        nodeIntegrationInWorker: false,
+        nodeIntegrationInSubFrames: false,
+        contextIsolation: true,
+        sandbox: true,
+        webSecurity: true,
+        allowRunningInsecureContent: false,
+        webviewTag: false,
+        plugins: false,
+        navigateOnDragDrop: false,
+        disableDialogs: true,
+        devTools: false,
+      });
+      params.httpreferrer = '';
+    });
+    owner.on('did-attach-webview', (_event, guest) => {
+      let attachedLease: DesktopBrowserLeaseId | undefined;
+      guest.once('dom-ready', () => {
+        const url = guest.getURL();
+        const id = (
+          url.startsWith('about:blank#') ? url.slice('about:blank#'.length) : ''
+        ) as DesktopBrowserLeaseId;
+        const lease = this.leases.get(id);
+        if (!lease || lease.owner !== owner || lease.guest) {
+          guest.close({ waitForBeforeUnload: false });
+          return;
+        }
+        lease.guest = guest;
+        attachedLease = id;
+        guest.once('destroyed', () => this.leases.delete(id));
+      });
+      guest.setWindowOpenHandler(({ url, postBody }) => {
+        const lease = attachedLease && this.leases.get(attachedLease);
+        if (
+          attachedLease &&
+          lease &&
+          lease.guest === guest &&
+          lease.owner === owner &&
+          !owner.isDestroyed() &&
+          postBody === undefined &&
+          this.allowedNavigation(url)
+        ) {
+          const request: DesktopBrowserOpenRequest = {
+            lease: attachedLease,
+            url: new URL(url).href,
+          };
+          owner.send('commerce:browser:open-requested', request);
+        }
+        return { action: 'deny' };
+      });
+      guest.on('will-frame-navigate', (event) => {
+        if (event.isMainFrame && !this.allowedNavigation(event.url)) event.preventDefault();
+      });
+      guest.on('will-redirect', (event, url, _inPlace, mainFrame) => {
+        if (mainFrame && !this.allowedNavigation(url)) event.preventDefault();
+      });
+      guest.on('will-attach-webview', (event) => event.preventDefault());
+      guest.on('login', (event, _details, _authInfo, callback) => {
+        event.preventDefault();
+        callback();
+      });
+    });
+    const releaseAll = () => {
+      for (const [id, lease] of this.leases)
+        if (lease.owner === owner) void this.release(owner, id).catch(console.error);
+    };
+    owner.on('did-start-navigation', (_event, _url, inPlace, mainFrame) => {
+      if (mainFrame && !inPlace) releaseAll();
+    });
+    owner.on('render-process-gone', releaseAll);
+    owner.once('destroyed', releaseAll);
+  }
+
+  allowedNavigation(value: string): boolean {
+    if (!URL.canParse(value)) return false;
+    const url = new URL(value);
+    return (
+      ['http:', 'https:'].includes(url.protocol) &&
+      !url.username &&
+      !url.password &&
+      !this.isApplicationHost(url)
+    );
+  }
+
+  private configureSession(browserSession: Session): void {
+    browserSession.setPermissionRequestHandler((_contents, _permission, callback) =>
+      callback(false),
+    );
+    browserSession.setPermissionCheckHandler(() => false);
+    browserSession.setDevicePermissionHandler(() => false);
+    browserSession.setDisplayMediaRequestHandler((_request, callback) => callback({}));
+    browserSession.on('will-download', (event) => event.preventDefault());
+    browserSession.webRequest.onBeforeRequest((details, callback) => {
+      if (!URL.canParse(details.url)) return callback({ cancel: true });
+      const url = new URL(details.url);
+      const network = ['http:', 'https:', 'ws:', 'wss:'].includes(url.protocol);
+      const inert = ['about:', 'data:', 'blob:'].includes(url.protocol);
+      callback({
+        cancel: network
+          ? Boolean(url.username || url.password || this.isApplicationHost(url))
+          : !inert || (details.resourceType === 'mainFrame' && url.protocol !== 'about:'),
+      });
+    });
+  }
+
+  private isApplicationHost(url: URL): boolean {
+    const value = this.hostOrigin();
+    if (!value) return true;
+    const host = new URL(value);
+    return (
+      url.port === host.port &&
+      (url.hostname === host.hostname || ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
+    );
+  }
+}

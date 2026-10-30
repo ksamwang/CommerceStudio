@@ -10,7 +10,7 @@ await build({
   format: 'cjs',
   target: 'chrome144',
   external: ['react', 'react/jsx-runtime'],
-  loader: { '.css': 'text' },
+  loader: { '.css': 'text', '.svg': 'text' },
   banner: {
     js: 'window.__ModuleLoader__.load({id:"@commerce/app",factory:(require)=>{var module={exports:{}};var exports=module.exports;',
   },
