@@ -10,6 +10,7 @@ import { frameworkRemote, type FrameworkHealth } from '../remote.js';
 import { mountBrand } from './brand.js';
 import css from './style.css';
 import { mountBrowserCommands } from './browser.js';
+import { BrowserConnections, type BrowserConnectionsProps } from './browser-connections.js';
 
 declare global {
   interface Window {
@@ -20,6 +21,7 @@ const PANEL = 'commerce-workbench' as MainPanelId;
 export const inject = ['slots', 'layout', 'remote'];
 
 interface WorkbenchProps {
+  browsers: BrowserConnectionsProps;
   health(): Promise<FrameworkHealth>;
   chooseFile(): Promise<DesktopSelection | null>;
   chooseDirectory(): Promise<DesktopSelection | null>;
@@ -122,6 +124,7 @@ function Workbench(props: WorkbenchProps) {
             <div className="commerce-empty">还未选择文件或目录</div>
           )}
         </section>
+        <BrowserConnections {...props.browsers} />
         <section className="commerce-card commerce-assistant">
           <div>
             <h2>AI 助手</h2>
@@ -175,7 +178,7 @@ export async function apply(ctx: Context) {
   mountBrand(ctx);
   await ctx.remote.$mount(frameworkRemote);
   ctx.inject(['remote.commerceBrowser', 'sidebarRight'], mountBrowserCommands);
-  ctx.inject(['remote.commerceFramework'], mountWorkbench);
+  ctx.inject(['remote.commerceFramework', 'sidebarRight'], mountWorkbench);
 }
 
 function mountWorkbench(ctx: Context) {
@@ -189,7 +192,39 @@ function mountWorkbench(ctx: Context) {
   // This renderer is shipped only in the desktop application. No Web fallback.
   if (!desktop || desktop.version !== 1)
     throw new Error('CommerceStudio requires its desktop shell.');
+  let lastSession: string | undefined;
+  ctx.effect(() => {
+    const update = () => {
+      lastSession = ctx.sidebarRight.mounted.getSnapshot() ?? lastSession;
+    };
+    update();
+    return ctx.sidebarRight.mounted.subscribe(update);
+  });
   const actions: WorkbenchProps = {
+    browsers: {
+      status: async () => {
+        const sessionId = ctx.sidebarRight.mounted.getSnapshot() ?? lastSession;
+        const response = await window.commerceBrowserNavigation.external({
+          kind: 'execute',
+          id: crypto.randomUUID(),
+          sessionId: sessionId ?? 'desktop-overview',
+          action: { action: 'connections' },
+        });
+        if (!response.handled || response.result.status !== 'ok')
+          throw new Error('浏览器连接状态不可用。');
+        return { ...JSON.parse(response.result.data), sessionId };
+      },
+      choose: async (connectionId) => {
+        const sessionId = ctx.sidebarRight.mounted.getSnapshot() ?? lastSession;
+        if (!sessionId) throw new Error('请先进入一个会话，再为该会话选择浏览器。');
+        await window.commerceBrowserNavigation.external({
+          kind: 'execute',
+          id: crypto.randomUUID(),
+          sessionId,
+          action: { action: 'use', connectionId },
+        });
+      },
+    },
     health: async () => {
       const result = await ctx.remote.commerceFramework.health();
       if (!result.ok) throw new Error(result.error.message);

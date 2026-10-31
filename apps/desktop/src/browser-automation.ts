@@ -1,13 +1,12 @@
 import { randomUUID, createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import type { WebContents } from 'electron';
 import type { BrowserAction } from '@commerce/app/browser-protocol';
 import {
   browserDevtoolsSchemas,
   type BrowserDevtoolsAction,
 } from '@commerce/app/browser-devtools-protocol';
 import { BrowserDevtools } from './browser-devtools.js';
-import { BrowserFiles } from './browser-files.js';
+import type { BrowserPage, BrowserFileAdapter } from './browser-page.js';
 import { BrowserRuntime } from './browser-runtime.js';
 import type { DownloadItem } from 'electron';
 
@@ -127,7 +126,7 @@ function inspectElement(this: Element): ElementInfo | null {
 /** A capability scoped to one main-owned Chromium guest. No remote debugging port is opened. */
 export class BrowserAutomation {
   private readonly devtools: BrowserDevtools;
-  private readonly files: BrowserFiles;
+  private readonly files: BrowserFileAdapter;
   private readonly runtime: BrowserRuntime;
   private epoch = 0;
   private refs = new Map<string, Reference>();
@@ -154,10 +153,11 @@ export class BrowserAutomation {
     | undefined;
 
   constructor(
-    private readonly guest: WebContents,
+    private readonly guest: BrowserPage,
     private readonly allowed: (url: string) => boolean,
     private readonly ownsFocus: () => Promise<boolean>,
     private readonly onTakeover: (paused: boolean) => void,
+    files: BrowserFileAdapter,
   ) {
     this.devtools = new BrowserDevtools(
       guest,
@@ -165,7 +165,7 @@ export class BrowserAutomation {
       (method, params, session) => this.send(method, params, session),
       () => ['', ...this.sessions],
     );
-    this.files = new BrowserFiles(guest);
+    this.files = files;
     this.runtime = new BrowserRuntime(
       (method, params, session) => this.send(method, params, session),
       (method, session) => this.devtools.rawCommandStarted(method, session),
@@ -290,7 +290,7 @@ export class BrowserAutomation {
     if (this.initialized) return;
     if (this.initializing) return this.initializing;
     this.initializing = (async () => {
-      if (!this.guest.debugger.isAttached()) this.guest.debugger.attach('1.3');
+      if (!this.guest.debugger.isAttached()) await this.guest.debugger.attach('1.3');
       await this.enable();
       if (!this.guest.debugger.isAttached()) throw new Error('浏览器调试连接已断开。');
       this.initialized = true;
@@ -855,9 +855,10 @@ export class BrowserAutomation {
         }
       } else if (action.action === 'history') {
         const history = this.guest.navigationHistory;
-        if (action.direction === 'reload') this.guest.reload();
-        else if (action.direction === 'back' && history.canGoBack()) history.goBack();
-        else if (action.direction === 'forward' && history.canGoForward()) history.goForward();
+        if (action.direction === 'reload') await this.guest.reload();
+        else if (action.direction === 'back' && (await history.canGoBack())) await history.goBack();
+        else if (action.direction === 'forward' && (await history.canGoForward()))
+          await history.goForward();
         else throw new Error('没有可用的浏览历史。');
       } else if (action.action === 'wait') {
         const deadline = Date.now() + action.timeoutMs;
@@ -933,6 +934,7 @@ export class BrowserAutomation {
             type: 'mousePressed',
             ...from,
             button: 'left',
+            buttons: 1,
             clickCount: 1,
           });
           try {
@@ -952,6 +954,7 @@ export class BrowserAutomation {
               type: 'mouseReleased',
               ...to,
               button: 'left',
+              buttons: 0,
               clickCount: 1,
             }).catch(() => {});
           }
@@ -976,6 +979,7 @@ export class BrowserAutomation {
             x: from.x,
             y: from.y,
             button,
+            buttons: button === 'left' ? 1 : button === 'right' ? 2 : 4,
             clickCount: count,
           });
           try {
@@ -995,6 +999,7 @@ export class BrowserAutomation {
               type: 'mouseReleased',
               ...destination,
               button,
+              buttons: 0,
               clickCount: count,
             }).catch(() => {});
           }

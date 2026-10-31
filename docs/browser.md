@@ -17,6 +17,20 @@ CommerceStudio 的浏览器工具操作会话右侧真实可见的 Chromium 标�
 
 ## 工具契约
 
+### 用户浏览器执行端
+
+工具共 36 个：下述 34 个页面工具以及 `browser_connections()`、`browser_use(connectionId)`。默认使用内置浏览器；后两者发现并选择 Chrome/Edge 扩展连接。选择按 Harness 会话保存于桌面进程内，重启后重新选择。外部浏览器中的 `browser_open` 新建真实浏览器标签，不在右栏创建镜像。
+
+安装步骤见 [README](../README.md#连接用户-chrome--edge)。连接身份包含配置文件 UUID（storage.local）、本次浏览器实例 UUID（storage.session）和本机连接代次。外部 `tabId` 还包含 Chrome 原生标签 ID。不同配置文件互不混用；断线或重新连接后旧选择、引用与结果缓存失效，工具返回明确错误，禁止自动回落到内置浏览器或重放。
+
+外部执行端复用 `BrowserAutomation`、DevTools、JavaScript 与原始 CDP 实现，使用 `chrome.debugger` 代替 Electron debugger。协议能力受当前 Chrome/Edge 版本及 debugger 扩展 API 限制；不开放远程调试端口。用户现有页面与浏览器账号状态直接保留，不复制到应用分区，不另建 LLM 配置。
+
+外部标签必须先通过 `browser_focus` 选中；输入前重新核对活动标签与窗口焦点。扩展弹窗提供暂停/恢复；Chrome 调试提示条的取消也会进入暂停。操作期间页面内的人工按键、点击和滚轮会触发接管，空闲时使旧引用失效。扩展对 CDP 输入短暂抑制自身输入通知，不能保证区分同一瞬间的人工输入；需要确定中断时使用扩展“暂停当前标签”。浏览器工具栏和系统弹窗不属于内容脚本的输入观察范围。
+
+外部上传沿用 CommerceStudio 原生文件选择器。外部下载由 Chrome 管理：`configure` 使用 Chrome 设置中的下载目录，`disable` 在连接期间取消该配置文件中新开始的下载（Chrome 扩展 API 不提供每标签下载拦截；不保证开始写入前阻止），`list/cancel/reveal` 使用 Chrome 下载 API，列表范围为该配置文件，不能将其解释为仅当前标签。协议时间线可能包含该 Chrome 实例提供的其他进程事件，能力输出用 `traceScope` 明示范围。系统窗口、浏览器工具栏和扩展管理不属于网页自动化。
+
+通信链路为：Harness 工具 → 认证 Gateway 会话流 → preload 结构化命令 → Electron 本地命名管道 → Rust Native Messaging Host → MV3 service worker → Chrome debugger。Rust Host 只转发长度前缀帧，不承载业务或模型逻辑。大消息分块传输；超时/取消/断开会终止等待，迟到响应不能匹配新请求。Windows 安装使用当前用户的 Chrome/Edge NativeMessagingHosts 注册；测试完成后恢复先前注册。
+
 | 工具                                                            | 行为                                                                                         |
 | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | `browser_open(url)`                                             | 新建标签、展开右栏，等待真实加载完成                                                         |
@@ -85,7 +99,7 @@ Cookie 值默认隐藏；Network 的凭据头、JSON 敏感字段和存储敏感
 
 ## 实现和隔离
 
-1. Harness 注册 34 个框架工具，使用执行上下文中的真实 Agent Session ID；按公开工具 schema 注册，Zod 在执行与 IPC 边界再次做严格校验。
+1. Harness 注册 36 个框架工具，使用执行上下文中的真实 Agent Session ID；按公开工具 schema 注册，Zod 在执行与 IPC 边界再次做严格校验。
 2. `BrowserBroker` 经认证 Gateway RemoteStream 路由到发起会话；每会话一个在途请求，重连不重放。
 3. renderer 仅使用公开 SidebarRight API 管理标签，从准确的 Harness 标签取得 main 颁发的租约。
 4. preload 校验窗口、主 frame、应用 origin 与租约。执行接口支持显式的 `evaluate/cdp` action；原生文件适配器仍通过选择器取得路径。

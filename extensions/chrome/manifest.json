@@ -1,0 +1,29 @@
+{
+  "manifest_version": 3,
+  "name": "CommerceStudio Browser",
+  "description": "让 CommerceStudio 操作当前浏览器中的页面、任务和工作流。",
+  "version": "0.1.0",
+  "minimum_chrome_version": "125",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAyFvAEYM0NBZwfHPMvqqm4iZVT1s9iezPLrMMLrweh+Xn3n+gKQI1zGo1P9F3tiv/YFuk4fm/wCvlIlY/0ifVvUmr7HH4eFU2aIPsGqI+wXhR4bDPwYbcxqpkZCMLl9AY7nO5bEvwYMzMCFEDAZrU0kfLzg50pbLWFEUWgOaryrtikkB9A5XNaZ2/MNNwKi/R103a6wkrw/M+J3Jhtsm5+8JrJ/iDfwqpUcmjWO72j10B8RbXLg0D57iisrhqbijxdkLoH0TN6nigZgmKDNEymMe/GKpQEBha+a5pyAUSQ5dJTGh3pp9ZJJ64wb9H2Kn5v7vqc0YBXW4gwKRKOfQBLQIDAQAB",
+  "permissions": ["debugger", "tabs", "nativeMessaging", "storage", "alarms", "downloads"],
+  "host_permissions": ["<all_urls>"],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "CommerceStudio"
+  },
+  "icons": {
+    "128": "icon.png"
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["content.js"],
+      "all_frames": true,
+      "run_at": "document_start"
+    }
+  ]
+}

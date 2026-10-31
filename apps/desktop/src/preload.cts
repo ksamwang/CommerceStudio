@@ -9,6 +9,7 @@ const { contextBridge, ipcRenderer } = electron;
 
 if (process.isMainFrame) {
   contextBridge.exposeInMainWorld('commerceBrowserNavigation', {
+    external: (command) => ipcRenderer.invoke('commerce:browser:external', command),
     observe: (request) => ipcRenderer.invoke('commerce:browser:observe', request),
     execute: (request) => ipcRenderer.invoke('commerce:browser:execute', request),
     describe: (leases) => ipcRenderer.invoke('commerce:browser:describe', leases),

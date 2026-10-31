@@ -17,7 +17,7 @@ export class BrowserController extends TypertRemoteService {
         defineTool({
           name: 'browser_open',
           description:
-            'Open a URL in a new right-hand browser tab in this CommerceStudio conversation. Use this directly when asked to open a website. Waits for actual page loading. Use browser_tabs and browser_read to inspect the opened page, then browser_click/fill/select/press/scroll for interactions. Never use shell commands, external HTTP fetching or source-code searches for browser actions. Failure or cancellation must not be reported as success or automatically retried.',
+            'Open a URL in a new tab in this conversation’s selected browser executor (embedded right sidebar by default, or a user browser selected with browser_use). Waits for actual page loading. Use browser_tabs/read to observe, then browser tools to interact. Never substitute shell or external HTTP fetching. Failure/cancellation must not be reported as success or automatically retried.',
           parameters: {
             url: {
               type: 'string',

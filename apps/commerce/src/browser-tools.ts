@@ -37,6 +37,18 @@ const definitions: {
   description: string;
   parameters: ParameterSchemaSpec;
 }[] = [
+  {
+    action: 'connections',
+    description:
+      'Discover embedded and connected user browsers, profile/instance identities and the browser selected for this conversation. Use browser_use to choose an executor.',
+    parameters: {},
+  },
+  {
+    action: 'use',
+    description:
+      'Select this conversation’s browser executor by connectionId from browser_connections; embedded returns to CommerceStudio’s right sidebar. Existing user-browser tabs and login states are reused. A reconnected browser must be explicitly reselected before continuing; interrupted commands are not replayed.',
+    parameters: { connectionId: { type: 'string', required: true } },
+  },
   ...browserDevtoolsSchemas.map((schema) => {
     const json = z.toJSONSchema(schema, { io: 'input' });
     const action = schema.shape.action.value;
@@ -193,7 +205,7 @@ export function registerBrowserTools(ctx: Context, broker: BrowserBroker) {
           name: `browser_${definition.action}`,
           description:
             definition.description +
-            ' Operates only on this conversation’s visible desktop browser. Respect manual takeover; never use shell, external HTTP fetching or source searches to substitute for these tools. Failure/cancellation is not success, and must not be automatically retried.',
+            ' Uses this conversation’s selected browser executor: embedded sidebar or connected user browser. Respect manual takeover; never use shell, external HTTP fetching or source searches to substitute for these tools. Failure/cancellation is not success, and must not be automatically retried.',
           parameters: definition.parameters,
           timeoutMs: 30000,
           output: {

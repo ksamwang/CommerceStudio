@@ -1,0 +1,63 @@
+:root {
+  font:
+    13px/1.6 system-ui,
+    sans-serif;
+  color: #27332f;
+  background: #f7f8f6;
+}
+body {
+  width: 340px;
+  padding: 18px;
+  margin: 0;
+}
+header,
+.row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+header div {
+  display: grid;
+}
+header span {
+  color: #63716a;
+  font-size: 12px;
+}
+label {
+  display: block;
+  margin-top: 16px;
+}
+.row {
+  margin: 8px 0 12px;
+}
+input {
+  width: 100%;
+  min-width: 0;
+}
+input,
+button {
+  font: inherit;
+  border: 1px solid #d7ded7;
+  border-radius: 7px;
+  padding: 7px 10px;
+}
+button {
+  white-space: nowrap;
+  cursor: pointer;
+  background: white;
+}
+#connect {
+  color: white;
+  background: #356e56;
+  border-color: #356e56;
+}
+#error {
+  color: #a22d35;
+  overflow-wrap: anywhere;
+}
+details {
+  color: #63716a;
+}
+code {
+  overflow-wrap: anywhere;
+}

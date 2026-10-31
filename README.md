@@ -21,7 +21,7 @@ pnpm dev
 
 会话右侧的 **开始 → 浏览器**可打开应用内网页；标签栏的 **＋** 可继续新建浏览器、终端或工作区页面。浏览器使用隔离的 Electron Chromium，支持地址输入、前进后退、刷新、多标签及收起保活。网页不接收应用 preload，也不能访问内部 Harness Host。当前站点 Cookie 与存储仅在本次应用运行期间保留。
 
-LLM 可通过 34 个会话浏览器工具操作同一可见页面，并检查 Network、Console、Cookie/存储、DOM/样式、源码/断点、性能/内存、设备模拟和网页弹窗。`browser_evaluate` 执行页面 JavaScript，`browser_cdp` 提供无方法白名单的原始 CDP 调用、事件和结果分页。原生上传下载工具使用文件选择器；右键标签可随时接管。完整工具和用法见 [浏览器操作](docs/browser.md)。
+LLM 可通过 36 个会话浏览器工具操作同一可见页面，并检查 Network、Console、Cookie/存储、DOM/样式、源码/断点、性能/内存、设备模拟和网页弹窗。`browser_evaluate` 执行页面 JavaScript，`browser_cdp` 提供无方法白名单的原始 CDP 调用、事件和结果分页。原生上传下载工具使用文件选择器；右键标签可随时接管。完整工具和用法见 [浏览器操作](docs/browser.md)。
 
 也可以在对话中要求“在右侧打开 https://loshin.org/”，然后继续要求读取页面、点击按钮、填写表单、选择选项、按键、滚动、悬停或拖拽。`browser_*` 工具操作眼前同一个浏览器，支持标签管理、长页面分页、iframe、Shadow DOM 和截图附件；支持视觉的模型还可按截图坐标操作画布。失败、超时或切离会话不会报告成功，也不会自动重试。右键浏览器标签可选择 **接管浏览器 · 暂停 Agent**，完成手动操作后再选择 **恢复 Agent 浏览器操作**。工具与验证说明见 [浏览器操作](docs/browser.md)。
 
@@ -35,6 +35,21 @@ pnpm check:desktop                   # 真实 Electron、工作台、原生文�
 目前 `pnpm dev` 在启动前构建一次，修改源码后需重启。首次启动会下载固定版本的 Electron 开发运行时，也可以提前执行 `pnpm --filter @commerce/desktop runtime:install`。Linux 图形测试需要显示服务，CI 使用 `xvfb-run`。
 
 当前交付是桌面开发版，仍依赖系统 Node.js 24 和构建后的 Rust 可执行文件。独立安装包、运行时随包分发、签名和自动更新尚未实现；它们是后续桌面框架工作。
+
+## 连接用户 Chrome / Edge
+
+用户浏览器扩展与内置浏览器共用上述工具和 Harness 模型配置，可直接操作已打开的标签、现有 Cookie 和登录状态。扩展是通用执行端，不包含店铺业务。
+
+1. 运行 `pnpm browser:install`，为当前 Windows 用户注册 Rust Native Messaging 通信组件。
+2. 打开 `chrome://extensions`（Edge 使用 `edge://extensions`），开启开发者模式，选择“加载已解压的扩展程序”，加载本仓库的 `extensions/chrome`。
+3. 保持 CommerceStudio 运行，打开扩展弹窗检查连接。可以为不同浏览器配置文件设置不同名称。
+4. 在会话中要求“列出浏览器连接，使用我的 Chrome”，Agent 使用 `browser_connections` / `browser_use` 选择执行端。也可进入会话后回到工作台，在“浏览器连接”中选择；卡片明确显示将设置的会话 ID。
+
+扩展 ID 固定为 `jidknocfgcnjiijfkobjagooccfgepik`。工具选中外部浏览器后，新建、读取和操作均在该浏览器执行；`browser_use('embedded')` 返回内置浏览器。扩展弹窗可以暂停/恢复当前标签。断线后旧选择与引用失效，重新连接必须重新选择，不自动重放未确认的操作。
+
+`pnpm browser:uninstall` 移除本机通信注册；扩展本身在浏览器扩展页移除。当前提供源码扩展和本机安装脚本，尚未发布扩展商店或独立桌面安装包。Chrome 内部页、扩展页等受浏览器限制的页面不保证可操作。外部下载使用浏览器配置的目录，下载列表属于该浏览器配置文件；详细差异见 [浏览器操作](docs/browser.md)。
+
+`pnpm check:extension` 使用独立 Chromium 配置文件、真实 Rust 通信组件和真实 Harness 工具验证链路，不读取个人 Chrome 配置。可通过 `COMMERCE_CHROME_BIN` 指定支持加载本地扩展的 Chromium / Chrome for Testing。
 
 ## 配置与数据
 

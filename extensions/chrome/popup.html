@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>CommerceStudio 浏览器</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <img src="icon.png" width="32" height="32" alt="" />
+      <div><strong>CommerceStudio</strong><span>连接你的浏览器</span></div>
+    </header>
+    <p id="status" role="status">正在读取连接状态…</p>
+    <label for="name">浏览器配置文件名称</label>
+    <div class="row">
+      <input id="name" maxlength="80" placeholder="例如：日常运营 Chrome" /><button id="rename">
+        保存
+      </button>
+    </div>
+    <div class="row">
+      <button id="connect">连接桌面应用</button><button id="pause">暂停当前标签</button>
+    </div>
+    <p id="error" role="alert"></p>
+    <details>
+      <summary>首次安装与连接</summary>
+      <p>
+        先启动 CommerceStudio，在项目目录运行
+        <code>pnpm browser:install</code>
+        安装本机通信组件，再点击连接。随后在工作台的浏览器连接中选择此配置文件。
+      </p>
+      <p>扩展 ID：<code id="extension"></code></p>
+    </details>
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

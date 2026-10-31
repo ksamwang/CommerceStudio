@@ -120,8 +120,18 @@ export function mountBrowserCommands(ctx: Context): void {
       try {
         if (command.sessionId !== sessionId || ctx.sidebarRight.mounted.getSnapshot() !== sessionId)
           throw new Error('发起指令的会话已切换。');
+        const external = await bridge.external(command);
+        signal.throwIfAborted();
+        if (external.handled) {
+          if (ctx.sidebarRight.mounted.getSnapshot() !== sessionId)
+            throw new Error('用户已切换会话，操作结果待确认。');
+          reply({ id: command.id, result: external.result });
+          return;
+        }
         if (command.kind === 'execute') {
           const action = command.action;
+          if (action.action === 'connections' || action.action === 'use')
+            throw new Error('浏览器执行端未处理管理命令。');
           const tabs = ctx.sidebarRight.tabsIn(sessionId).filter((tab) => tab.kind === 'browser');
           if (action.action === 'tabs') {
             const metadata = tabs.map((tab) => ({

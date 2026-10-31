@@ -19,6 +19,10 @@ const env = {
   COMMERCE_DATA_DIR: join(temporary, 'business'),
   COMMERCE_DOCUMENTS_DIR: join(temporary, 'Documents'),
   COMMERCE_WORKSPACE_DIR: '',
+  COMMERCE_BROWSER_PIPE:
+    process.platform === 'win32'
+      ? `\\\\.\\pipe\\commerce-test-${process.pid}`
+      : join(temporary, 'browser.sock'),
   COMMERCE_SMOKE_DIRECTORY: directory,
 };
 delete env.ELECTRON_RUN_AS_NODE;

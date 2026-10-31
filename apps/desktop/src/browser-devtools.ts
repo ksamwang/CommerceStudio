@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { WebContents } from 'electron';
+import type { BrowserPage } from './browser-page.js';
 import type { BrowserDevtoolsAction } from '@commerce/app/browser-devtools-protocol';
 
 type Send = (method: string, params?: object, session?: string) => Promise<any>;
@@ -136,7 +136,7 @@ export class BrowserDevtools {
   }
 
   constructor(
-    private guest: WebContents,
+    private guest: BrowserPage,
     private allowed: (url: string) => boolean,
     private rawSend: Send,
     private sessions: () => string[],
@@ -284,7 +284,8 @@ export class BrowserDevtools {
     if (method === 'Tracing.dataCollected' && this.tracing)
       for (const item of params.value ?? []) {
         // Chromium tracing is process-wide; never return another window or Host's events.
-        if (item.pid !== this.guest.getOSProcessId()) continue;
+        const processId = this.guest.getOSProcessId();
+        if (processId !== undefined && item.pid !== processId) continue;
         if (this.trace.length >= MAX_TRACE) {
           this.droppedTrace++;
           continue;

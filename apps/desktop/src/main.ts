@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { DesktopSelection } from '@commerce/contracts';
 import { DesktopBrowserGuests } from './browser-guests.js';
+import { ExtensionBrowser } from './extension-browser.js';
 
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const stateDir = resolve(process.env.COMMERCE_HARNESS_HOME ?? join(root, '.harness'));
@@ -20,6 +21,7 @@ let host: ChildProcess | undefined;
 let origin = '';
 let stopping = false;
 let stopped = false;
+let externalBrowser: ExtensionBrowser | undefined;
 if (!primaryInstance) {
   stopped = true;
   app.quit();
@@ -153,11 +155,13 @@ function registerDesktopIpc(browser: DesktopBrowserGuests) {
   handle('commerce:browser:release', (lease) => browser.release(window!.webContents, lease));
   handle('commerce:browser:observe', (request) => browser.observe(window!.webContents, request));
   handle('commerce:browser:execute', (request) => browser.execute(window!.webContents, request));
+  handle('commerce:browser:external', (request) => externalBrowser!.dispatch(request));
   handle('commerce:browser:describe', (leases) => browser.describe(window!.webContents, leases));
   handle('commerce:browser:takeover', (request) => browser.takeover(window!.webContents, request));
-  handle('commerce:browser:cancel-observation', (id) =>
-    browser.cancelObservation(window!.webContents, id),
-  );
+  handle('commerce:browser:cancel-observation', (id) => {
+    browser.cancelObservation(window!.webContents, id);
+    if (typeof id === 'string') externalBrowser?.cancel(id);
+  });
   handle('commerce:directory:pick', () => pick('directory'));
   handle('commerce:path:reveal', async (id) => shell.showItemInFolder((await selected(id)).path));
   handle('commerce:directory:open', async (id) => {
@@ -174,7 +178,7 @@ app.on('before-quit', (event) => {
   event.preventDefault();
   if (stopping) return;
   stopping = true;
-  void stopHost().finally(() => {
+  void Promise.all([stopHost(), externalBrowser?.close()]).finally(() => {
     stopped = true;
     app.quit();
   });
@@ -260,6 +264,8 @@ export const desktopReady = !primaryInstance
         );
         const browser = new DesktopBrowserGuests(() => origin);
         browser.bind(window);
+        externalBrowser = new ExtensionBrowser(window.webContents, () => origin);
+        await externalBrowser.transport.listen();
         window.webContents.setWindowOpenHandler(({ url }) => {
           if (browser.allowedNavigation(url)) void shell.openExternal(url).catch(console.error);
           return { action: 'deny' };

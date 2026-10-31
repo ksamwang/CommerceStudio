@@ -16,6 +16,7 @@ import {
 } from '@commerce/app/browser-protocol';
 import { BrowserNavigation } from './browser-navigation.js';
 import { BrowserAutomation } from './browser-automation.js';
+import { BrowserFiles } from './browser-files.js';
 
 interface GuestLease {
   readonly owner: WebContents;
@@ -133,6 +134,7 @@ export class DesktopBrowserGuests {
           if (attachedLease && !owner.isDestroyed())
             owner.send('commerce:browser:takeover-changed', { lease: attachedLease, paused });
         },
+        new BrowserFiles(guest),
       );
       // Attach Page/Network before the placeholder is navigated to a real site.
       // This also lets the Agent handle JavaScript dialogs raised during loading.

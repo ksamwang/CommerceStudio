@@ -10,7 +10,10 @@
   "scripts": {
     "format": "prettier --write . && cargo fmt --all",
     "format:check": "prettier --check . && cargo fmt --all --check",
-    "build:core": "cargo build -p commerce-rpc",
+    "build:core": "cargo build -p commerce-rpc -p commerce-browser-native",
+    "browser:install": "cargo build -p commerce-browser-native && node scripts/install-browser-native.mjs",
+    "browser:uninstall": "node scripts/install-browser-native.mjs --uninstall",
+    "check:extension": "node scripts/check-extension.mjs",
     "contracts:generate": "node scripts/generate-contracts.mjs",
     "contracts:check": "node scripts/generate-contracts.mjs --check",
     "brand:generate": "node scripts/generate-brand-icons.mjs",

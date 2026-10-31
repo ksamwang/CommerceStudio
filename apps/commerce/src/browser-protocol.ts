@@ -22,6 +22,8 @@ const tab = { tabId: identity.optional() };
 const target = { tabId: identity, ref: identity };
 export const browserActionSchema = z.discriminatedUnion('action', [
   ...browserDevtoolsSchemas,
+  z.object({ action: z.literal('connections') }).strict(),
+  z.object({ action: z.literal('use'), connectionId: identity }).strict(),
   z.object({ action: z.literal('tabs') }).strict(),
   z
     .object({
@@ -144,6 +146,9 @@ export const browserObservationSchema = z
   .object({ id: identity, lease: identity, url: z.string().max(4096) })
   .strict();
 export interface BrowserObservationBridge {
+  external(
+    command: Extract<BrowserCommand, { kind: 'open' | 'execute' }>,
+  ): Promise<{ handled: false } | { handled: true; result: BrowserSuccess | BrowserLoaded }>;
   observe(request: z.infer<typeof browserObservationSchema>): Promise<BrowserLoaded>;
   cancel(id: string): Promise<void>;
   execute(request: { id: string; lease: string; action: BrowserAction }): Promise<BrowserSuccess>;

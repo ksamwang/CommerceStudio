@@ -42,6 +42,8 @@ DevTools 适配器按固定操作暴露 Network、Console、Cookie、网页存�
 
 ## 2. 模块依赖
 
+用户 Chrome/Edge 作为第二个通用浏览器执行端接入，桌面产品目标保持不变。`BrowserPage` 抽象让 Electron Guest 和扩展页面复用相同自动化、DevTools 与结果管线。MV3 扩展通过 `chrome.debugger` 操作现有浏览器，Rust `commerce-browser-native` 仅负责 stdio Native Messaging 与本地命名管道的双向帧转发，不调用业务 core。`browser_connections` / `browser_use` 按会话绑定执行端，连接代次隔离旧标签和请求。安装、文件行为差异与验证见 [浏览器操作](browser.md#用户浏览器执行端)。
+
 - `commerce-contracts`：纯数据结构、序列化与 Schema，不访问进程、数据库或平台。
 - `commerce-core`：业务用例与固定流程；通过 Repository、PlatformConnector、Clock 接口访问外部能力。
 - `commerce-storage`、`commerce-connector-mock`：实现业务接口；由 `commerce-rpc` 装配。

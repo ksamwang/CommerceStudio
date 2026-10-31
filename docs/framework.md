@@ -86,6 +86,8 @@ node scripts/migrate-workspace.mjs "E:\AIDEV\CommerceStudio\.harness" --restore
 
 ## 框架验收
 
+用户浏览器通过 `extensions/chrome` 的 MV3 扩展接入，Chrome/Edge 与内置浏览器共用 36 个框架工具。工作台提供会话执行端选择，Agent 可调用 `browser_connections` / `browser_use`。扩展不运行模型；Rust Native Messaging Host 只负责管道帧转发，持久店铺管理与业务仍后置。安装与能力差异见 [浏览器操作](browser.md#用户浏览器执行端)。`pnpm check:extension` 使用独立 Chromium 配置文件和真实 Rust Host 验证工具链，不使用个人浏览器数据、不调用模型。
+
 `pnpm check:framework` 使用临时目录运行真实 Harness，无需模型密钥且不发送模型请求，验证：
 
 1. 内部 Harness 渲染器、认证交接与 API 认证有效。
