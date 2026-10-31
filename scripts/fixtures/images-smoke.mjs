@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
-import { nativeImage } from 'electron';
+import { nativeImage, nativeTheme } from 'electron';
 
 /** Real Harness Agent loop + native image presentation. Only provider responses are mocked. */
 export async function checkImages(window, request, { waitFor, screenshot }) {
@@ -44,22 +44,61 @@ export async function checkImages(window, request, { waitFor, screenshot }) {
     assert(configured.imageTool);
     assert(configured.catalog.models.some((model) => model.model === 'gpt-image-future'));
     await waitFor(
-      'Boolean(document.querySelector("select[aria-label=生图模型]"))',
-      'Auxiliary image model selector',
+      'Boolean(document.querySelector("button[aria-label=生图模型]"))',
+      'Image model trigger',
+    );
+    assert.equal(
+      await evaluate('Boolean(document.querySelector(".commerce-image-model select"))'),
+      false,
+    );
+    await evaluate('document.querySelector("button[aria-label=生图模型]").click()');
+    await waitFor(
+      'Boolean(document.querySelector(".commerce-image-menu"))',
+      'Native image model menu',
     );
     await evaluate('document.querySelector("button[aria-label=识别生图模型]").click()');
     await waitFor(
-      '[...document.querySelectorAll("select[aria-label=生图模型] option")].some(o=>o.textContent.includes("gpt-image-future"))',
+      '[...document.querySelectorAll(".commerce-image-option")].some(o=>o.textContent.includes("gpt-image-future"))',
       'Supplier image model discovery',
     );
     assert.equal(
       await evaluate(
-        '[...document.querySelectorAll("select[aria-label=生图模型] option")].some(o=>o.textContent.includes("vision-only"))',
+        '[...document.querySelectorAll(".commerce-image-option")].some(o=>o.textContent.includes("vision-only"))',
       ),
       false,
     );
+    await waitFor(
+      '!document.querySelector("button[aria-label=识别生图模型]").disabled',
+      'Image discovery settled',
+    );
+    await screenshot('-image-model-menu');
+    const lightMenuColor = await evaluate(
+      'getComputedStyle(document.querySelector(".commerce-image-menu")).color',
+    );
+    nativeTheme.themeSource = 'dark';
+    await waitFor(
+      `getComputedStyle(document.querySelector('.commerce-image-menu')).color !== ${JSON.stringify(lightMenuColor)}`,
+      'Image model menu follows theme',
+    );
+    await screenshot('-image-model-menu-dark');
+    nativeTheme.themeSource = 'light';
+    await waitFor(
+      `getComputedStyle(document.querySelector('.commerce-image-menu')).color === ${JSON.stringify(lightMenuColor)}`,
+      'Image model menu returns to light',
+    );
     await evaluate(
-      `(()=>{const select=document.querySelector('select[aria-label=生图模型]');select.value=[...select.options].find(o=>o.textContent.includes('gpt-image-future')).value;select.dispatchEvent(new Event('change',{bubbles:true}));})()`,
+      `(()=>{const input=document.querySelector('input[aria-label=搜索生图模型]');input.focus();document.execCommand('insertText',false,'future');})()`,
+    );
+    await waitFor(
+      'document.querySelectorAll(".commerce-image-options [role=option]").length === 1',
+      'Image model search',
+    );
+    // A keyboard pick uses the same saved selection as a pointer pick.
+    await evaluate(
+      'document.querySelector("input[aria-label=搜索生图模型]").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowDown",bubbles:true}))',
+    );
+    await evaluate(
+      'document.querySelector("input[aria-label=搜索生图模型]").dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}))',
     );
     const until = async (read, predicate, message) => {
       const end = Date.now() + 15000;
@@ -75,8 +114,10 @@ export async function checkImages(window, request, { waitFor, screenshot }) {
       (p) => p.sessions[sessionId],
       'Session image model saved',
     );
+    await waitFor('!document.querySelector(".commerce-image-menu")', 'Selection closes menu');
+    await evaluate('document.querySelector("button[aria-label=生图模型]").click()');
     await waitFor(
-      '!document.querySelector("button[aria-label=设为默认生图模型]").disabled',
+      'Boolean(document.querySelector("button[aria-label=设为默认生图模型]") && !document.querySelector("button[aria-label=设为默认生图模型]").disabled)',
       'Model preference ready',
     );
     await evaluate('document.querySelector("button[aria-label=设为默认生图模型]").click()');
@@ -85,6 +126,11 @@ export async function checkImages(window, request, { waitFor, screenshot }) {
       (p) => p.defaultModel,
       'Default image model saved',
     );
+    await waitFor(
+      'document.querySelector("button[aria-label=设为默认生图模型]")?.textContent.includes("已设为默认")',
+      'Default selection displayed',
+    );
+    await evaluate('document.querySelector("button[aria-label=生图模型]").click()');
     const toolArgs = {
       action: 'generate',
       prompt: 'mock tool image',
@@ -113,17 +159,68 @@ export async function checkImages(window, request, { waitFor, screenshot }) {
     assert.equal(edited.isError, false, JSON.stringify(edited));
     assert.equal(calls[1].path, '/v1/images/edits');
     assert(calls[1].body.includes('name="image"'));
-    const command = await request('image-command', {
-      sessionId,
-      line: '/imagen mock native slash image',
-    });
-    assert.equal(command.result.kind, 'success', JSON.stringify(command));
+    const submitCommand = async (line) => {
+      window.focus();
+      window.webContents.focus();
+      await evaluate(
+        `(()=>{const editor=document.querySelector('[contenteditable=true]');editor.focus();editor.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));document.execCommand('selectAll',false);})()`,
+      );
+      await window.webContents.insertText(line);
+      await waitFor(
+        `document.querySelector('[contenteditable=true]').textContent.includes(${JSON.stringify(line)})`,
+        'Command text inserted',
+      );
+      await delay(150);
+      await evaluate('document.querySelector("button[aria-label=发送消息]").click()');
+    };
+    // The + launcher is scoped to Harness's command source, not every slash source.
+    await evaluate(`document.querySelector('button[aria-haspopup="listbox"]').click()`);
+    await waitFor(
+      '[...document.querySelectorAll("[role=option]")].some(o=>o.textContent.includes("创建图像") && o.textContent.includes("imagen"))',
+      'Image command in plus launcher',
+    );
+    assert.equal(
+      await evaluate(
+        '[...document.querySelectorAll("[role=option]")].filter(o=>o.textContent.includes("imagen")).length',
+      ),
+      1,
+      'One image command row',
+    );
+    assert(
+      await evaluate(
+        '[...document.querySelectorAll("[role=option]")].find(o=>o.textContent.includes("imagen")).querySelector("svg") !== null',
+      ),
+      'Shared command icon',
+    );
+    await screenshot('-image-plus-menu');
+    await evaluate(
+      '[...document.querySelectorAll("[role=option]")].find(o=>o.textContent.includes("imagen")).dispatchEvent(new MouseEvent("mousedown",{bubbles:true,cancelable:true}))',
+    );
+    await waitFor(
+      'document.querySelector("[contenteditable=true]").textContent.includes("创建图像")',
+      'Plus menu enters image command',
+    );
+    await window.webContents.insertText('mock plus menu image');
+    await waitFor(
+      'document.querySelector("[contenteditable=true]").textContent.includes("mock plus menu image")',
+      'Menu command prompt',
+    );
+    await evaluate('document.querySelector("button[aria-label=发送消息]").click()');
     await until(
       () => request('image-transcript', { sessionId }),
       (messages) =>
         messages.some((m) => m.role === 'tool' && m.content.some((p) => p.type === 'image')),
       'Agent records native tool image result',
-    );
+    ).catch(async (error) => {
+      await screenshot('-image-command-failed');
+      throw new Error(
+        error.message +
+          '\nUI: ' +
+          (await evaluate('document.body.innerText.slice(-5000)')) +
+          '\nTranscript: ' +
+          JSON.stringify(await request('image-transcript', { sessionId })),
+      );
+    });
     // The final response must settle before submitting the next user turn.
     await waitFor(
       'document.body.innerText.includes("图片已生成，结果见上方")',
@@ -172,6 +269,18 @@ export async function checkImages(window, request, { waitFor, screenshot }) {
       false,
       'No separate generation panel/gallery',
     );
+    await submitCommand('/imagen mock English slash image');
+    await until(
+      () => request('image-transcript', { sessionId }),
+      (messages) =>
+        messages.filter((m) => m.role === 'tool' && m.content.some((p) => p.type === 'image'))
+          .length >= 3,
+      'English slash image alias',
+    );
+    await waitFor(
+      'document.querySelectorAll(".commerce-imagen-result img").length >= 3',
+      'All command paths render images',
+    );
     await screenshot('-images');
     await new Promise((resolve) => {
       window.webContents.once('did-finish-load', resolve);
@@ -199,10 +308,15 @@ export async function checkImages(window, request, { waitFor, screenshot }) {
       ),
       'Actual assistant tool call is recorded',
     );
-    assert.equal(calls.length, 4, 'One submission per intentional image request');
+    assert.equal(calls.length, 5, 'One submission per intentional image request');
     return {
       imageModelDiscovery: true,
       imageSessionSelection: true,
+      imageNativeModelMenu: true,
+      imageModelKeyboardSearch: true,
+      imageModelDarkTheme: true,
+      imageLocalizedCommand: true,
+      imagePlusMenu: true,
       imageDefaultSelection: true,
       imageToolAndReferenceEdit: true,
       chineseImageCommand: true,

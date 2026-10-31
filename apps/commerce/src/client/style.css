@@ -212,38 +212,159 @@
   font-size: 12px;
   overflow-wrap: anywhere;
 }
-/* The image model is one optional control in Harness's existing composer. */
+/* Match the native Harness composer model trigger and shared menu material. */
 .commerce-image-model {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
   min-width: 0;
-  font-size: 12px;
 }
-.commerce-image-model select {
-  max-width: 170px;
-  padding: 4px;
+.commerce-image-trigger {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: min(240px, 26cqw);
+  height: 28px;
+  padding: 0 4px 0 8px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--dsw-radius-sm);
   background: transparent;
-  color: inherit;
+  color: var(--dsw-alias-label-secondary);
   font: inherit;
-}
-.commerce-image-model button {
-  border: 0;
-  background: transparent;
-  color: inherit;
+  font-size: 13px;
+  line-height: 20px;
   cursor: pointer;
-  padding: 4px;
 }
-.commerce-image-model button:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-.commerce-image-model [role='alert'] {
-  color: var(--dsw-alias-label-secondary, #707a86);
-  max-width: 150px;
+.commerce-image-trigger > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.commerce-image-trigger > svg {
+  flex: none;
+}
+.commerce-image-trigger > svg:last-child {
+  color: var(--dsw-alias-label-caption);
+  transition: transform 0.12s;
+}
+.commerce-image-trigger:hover,
+.commerce-image-icon-button:hover {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+.commerce-image-chevron-open {
+  transform: rotate(180deg);
+}
+.commerce-image-menu {
+  position: fixed;
+  z-index: 1100;
+  display: flex;
+  flex-direction: column;
+  width: 320px;
+  max-width: calc(100vw - 24px);
+  max-height: min(440px, calc(100vh - 96px));
+  padding: 4px;
+  color: var(--dsw-alias-label-primary);
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
+  box-shadow: var(--dsw-elevation-prominent);
+  --dsh-scrollbar-thumb: var(--dsw-alias-scrollbar-bg-l2);
+  --dsh-scrollbar-thumb-hover: var(--dsw-alias-scrollbar-hover-l2);
+}
+.commerce-image-menu-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 7px;
+  font-size: 12px;
+  color: var(--dsw-alias-label-secondary);
+}
+.commerce-image-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dsw-radius-sm);
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.commerce-image-search {
+  margin: 0 2px 4px;
+  padding: 5px 7px;
+  height: auto;
+  border: 0;
+  background: transparent;
+}
+.commerce-image-search input {
+  font-size: 12px;
+  padding: 0;
+}
+.commerce-image-options {
+  min-height: 0;
+  overflow-y: auto;
+}
+.commerce-image-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 34px;
+  padding: 5px 7px;
+  text-align: left;
+  border: 0;
+  border-radius: var(--dsw-radius-md);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  line-height: 20px;
+  cursor: pointer;
+}
+.commerce-image-option > span:first-of-type {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.commerce-image-option > svg {
+  flex: none;
+}
+.commerce-image-option:hover:not(:disabled),
+.commerce-image-option[data-active='true']:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover);
+}
+.commerce-image-trigger:focus-visible,
+.commerce-image-option:focus-visible,
+.commerce-image-icon-button:focus-visible {
+  outline: 2px solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
+}
+.commerce-image-menu button:disabled {
+  color: var(--dsw-alias-label-dimmed);
+  cursor: default;
+}
+.commerce-image-empty,
+.commerce-image-notice {
+  padding: 8px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--dsw-alias-label-tertiary);
+}
+.commerce-image-notice {
+  color: var(--dsw-alias-state-warn-label);
+}
+.commerce-image-menu-footer {
+  border-top: 1px solid var(--dsw-alias-border-l1);
+  margin-top: 4px;
+  padding-top: 4px;
+}
+.commerce-image-secondary {
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--dsw-alias-label-tertiary);
+  font-size: 12px;
 }

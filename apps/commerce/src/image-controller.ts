@@ -2,7 +2,6 @@ import type { Context } from '@deepseek-ai/cordis';
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol';
 import { defineTool } from '@deepseek-ai/dsh-tools';
 import { AttachmentId, type ImageAttachmentRef } from '@deepseek-ai/dsh-attachment';
-import type {} from '@deepseek-ai/dsh-commands';
 import type {} from '@deepseek-ai/dsh-session';
 import type {} from '@commerce/harness-integration/framework';
 import type {
@@ -14,7 +13,6 @@ import type {
   SetImageModel,
 } from '@commerce/contracts';
 import { setTimeout as pause } from 'node:timers/promises';
-import { MessageId } from '@deepseek-ai/dsh-llm';
 import { z } from 'zod';
 import { ImageCatalogService, type ImageRoute } from './image-catalog.js';
 import { generateImages, ImageGenerationError, validateImageRequest } from './image-provider.js';
@@ -55,30 +53,6 @@ export class ImageController extends TypertRemoteService {
     super(ctx, 'commerceImages');
     this.directory = new ImageCatalogService(ctx);
     this.registerTool(ctx);
-    ctx.effect(() =>
-      ctx.commands.register({
-        name: 'imagen',
-        description: '创建图像：使用会话中选择的生图模型生成或编辑图片',
-        input: { hint: '描述要生成或修改的图片，可附加参考图', attachments: true },
-        handler: async (invocation) => {
-          if (invocation.attachments.some((item) => item.type !== 'image'))
-            return { kind: 'error', text: '创建图像仅接受图片附件。' };
-          const prompt = invocation.rawInput.trim();
-          if (!prompt) return { kind: 'error', text: '请描述要生成或修改的图片。' };
-          invocation.signal.throwIfAborted();
-          invocation.agent.followup({
-            id: MessageId(invocation.commandId),
-            role: 'user',
-            source: { kind: 'user' },
-            content: [
-              { type: 'text', text: `请使用 imagen 工具生成或编辑图像。\n${prompt}` },
-              ...invocation.attachments,
-            ],
-          });
-          return { kind: 'success' };
-        },
-      }),
-    );
     ctx.effect(() => () => {
       this.disposed = true;
       for (const run of this.running.values()) run.abort.abort();

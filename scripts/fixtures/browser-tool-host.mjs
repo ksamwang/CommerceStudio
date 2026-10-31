@@ -102,7 +102,6 @@ void runDesktopHost(({ ctx }) => {
           'open',
           'tool',
           'clipboard-fixture',
-          'image-command',
           'image-jobs',
           'image-preferences',
           'image-transcript',
@@ -123,24 +122,21 @@ void runDesktopHost(({ ctx }) => {
       const abort = new AbortController();
       try {
         if (
-          action === 'image-command' ||
           action === 'image-jobs' ||
           action === 'image-preferences' ||
           action === 'image-transcript'
         ) {
           const result =
-            action === 'image-command'
-              ? await ctx.get('commands').execute(agent, request.line, [], abort.signal)
-              : action === 'image-jobs'
-                ? await ctx.get('commerceImages').list({ sessionId })
-                : action === 'image-transcript'
-                  ? agent.session
-                      .deriveMessages()
-                      .filter(
-                        (m) =>
-                          m.role === 'assistant' || m.role === 'tool' || m.source?.kind === 'user',
-                      )
-                  : await ctx.get('commerceImages').preferences({});
+            action === 'image-jobs'
+              ? await ctx.get('commerceImages').list({ sessionId })
+              : action === 'image-transcript'
+                ? agent.session
+                    .deriveMessages()
+                    .filter(
+                      (m) =>
+                        m.role === 'assistant' || m.role === 'tool' || m.source?.kind === 'user',
+                    )
+                : await ctx.get('commerceImages').preferences({});
           process.send({ test: 'browser-tool', id, result });
           return;
         }

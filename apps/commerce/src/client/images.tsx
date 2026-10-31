@@ -1,7 +1,24 @@
 import type { Context } from '@deepseek-ai/cordis';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import {
+  IconCheckOutlineRegular,
+  IconChevronDownOutlineRegular,
+  IconPinOutlineRegular,
+  IconRefreshOutlineRegular,
+  IconSearchOutlineRegular,
+  IconSparkleRegular,
+  Input,
+  MenuGroup,
+  MenuSurface,
+  Tooltip,
+  useAnchoredPosition,
+  useDismissOnOutsidePointer,
+} from '@deepseek-ai/dsh-client-ui-primitives';
 import type {} from '@deepseek-ai/dsh-client-ui-session/client';
 import type {} from '@deepseek-ai/dsh-client-ui-input-trigger/client';
+import type {} from '@deepseek-ai/dsh-client-ui-commands/client';
+import type { ISessions } from '@deepseek-ai/dsh-api-session-controller/client';
 import type {} from '@deepseek-ai/dsh-api-remotes/client';
 import type { CommandClaim } from '@deepseek-ai/dsh-client-ui-input-trigger/client';
 import type {} from '@deepseek-ai/dsh-client-ui-chat/client';
@@ -74,6 +91,27 @@ function ImageModelControl({
   const [catalog, setCatalog] = useState<ImageCatalog>({ providers: [], models: [], warnings: [] });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [active, setActive] = useState(0);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const id = useId();
+  const position = useAnchoredPosition({
+    open,
+    anchorRef: triggerRef,
+    panelRef,
+    side: 'top',
+    align: 'end',
+    gap: 8,
+    margin: 12,
+  });
+  useDismissOnOutsidePointer(rootRef, open, setOpen, panelRef);
+  useEffect(() => {
+    if (open) searchRef.current?.focus();
+  }, [open]);
   useEffect(() => {
     let active = true;
     void actions.load(false).then(
@@ -104,73 +142,236 @@ function ImageModelControl({
   };
   const selection = preferences.sessions[sessionId];
   const current = selection ?? preferences.defaultModel;
+  const models = [...catalog.models];
+  if (current && !models.some((model) => identity(model) === identity(current)))
+    models.unshift({ ...current, label: current.model, source: 'configured' });
+  const visible = models.filter((model) =>
+    `${model.provider} ${model.label} ${model.model}`
+      .toLowerCase()
+      .includes(query.toLowerCase().trim()),
+  );
+  const groups = Map.groupBy(visible, (model) => model.provider);
+  const close = () => {
+    setOpen(false);
+    triggerRef.current?.focus();
+  };
+  const choose = (model: ImageModel | null) =>
+    void run(async () => {
+      setPreferences(
+        await actions.select({
+          sessionId,
+          selection: model
+            ? { provider: model.provider, model: model.model, protocol: model.protocol }
+            : null,
+        }),
+      );
+      close();
+    });
+  const optionId = (model: ImageModel) =>
+    `${id}-${models.findIndex((item) => identity(item) === identity(model))}`;
+  const activeModel = visible[Math.min(active, Math.max(0, visible.length - 1))];
+  const defaultIsCurrent = Boolean(
+    current && preferences.defaultModel && identity(current) === identity(preferences.defaultModel),
+  );
   return (
-    <div className="commerce-image-model">
-      <select
-        aria-label="生图模型"
-        title={catalog.warnings.join('\n') || '生图模型'}
-        disabled={busy}
-        value={selection ? identity(selection) : ''}
-        onChange={(event) => {
-          const chosen = event.target.value ? (JSON.parse(event.target.value) as ImageModel) : null;
-          void run(async () =>
-            setPreferences(await actions.select({ sessionId, selection: chosen })),
-          );
-        }}
+    <div className="commerce-image-model" ref={rootRef}>
+      <Tooltip
+        label={current ? `生图模型：${current.model}` : '选择生图模型'}
+        side="top"
+        portal
+        disabled={open}
       >
-        <option value="">
-          {preferences.defaultModel ? `生图：${preferences.defaultModel.model}` : '生图模型'}
-        </option>
-        {selection && !catalog.models.some((model) => identity(model) === identity(selection)) && (
-          <option value={identity(selection)}>{selection.model}</option>
+        <button
+          ref={triggerRef}
+          type="button"
+          className="commerce-image-trigger"
+          aria-label="生图模型"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          aria-controls={open ? id : undefined}
+          aria-busy={busy}
+          onClick={() => {
+            setQuery('');
+            setActive(0);
+            setOpen(!open);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+              event.preventDefault();
+              setOpen(true);
+            }
+          }}
+        >
+          <IconSparkleRegular size={16} />
+          <span>{current?.model ?? '生图模型'}</span>
+          <IconChevronDownOutlineRegular
+            size={12}
+            className={open ? 'commerce-image-chevron-open' : ''}
+          />
+        </button>
+      </Tooltip>
+      {open &&
+        createPortal(
+          <MenuSurface
+            ref={panelRef}
+            id={id}
+            role="dialog"
+            aria-label="选择生图模型"
+            className="commerce-image-menu"
+            style={position ?? { visibility: 'hidden', position: 'fixed' }}
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return;
+              if (event.key === 'Escape') {
+                event.preventDefault();
+                event.stopPropagation();
+                close();
+              }
+            }}
+          >
+            <div className="commerce-image-menu-heading">
+              <span>生图模型</span>
+              <Tooltip label="从现有提供商识别生图模型" side="top" portal>
+                <button
+                  type="button"
+                  aria-label="识别生图模型"
+                  disabled={busy}
+                  className="commerce-image-icon-button"
+                  onClick={() =>
+                    void run(async () => {
+                      const value = await actions.load(true);
+                      setCatalog(value.catalog);
+                      setPreferences(value.preferences);
+                      if (!value.catalog.models.length)
+                        setError(value.catalog.warnings.join('；') || '现有提供商未返回生图模型。');
+                    })
+                  }
+                >
+                  <IconRefreshOutlineRegular size={14} />
+                </button>
+              </Tooltip>
+            </div>
+            <Input
+              ref={searchRef}
+              className="commerce-image-search"
+              icon={<IconSearchOutlineRegular size={14} />}
+              placeholder="搜索模型"
+              aria-label="搜索生图模型"
+              value={query}
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded
+              aria-controls={`${id}-models`}
+              aria-activedescendant={activeModel ? optionId(activeModel) : undefined}
+              onChange={(event) => {
+                setQuery(event.target.value);
+                setActive(0);
+              }}
+              onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing) return;
+                if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                  event.preventDefault();
+                  const next =
+                    (active + (event.key === 'ArrowDown' ? 1 : -1) + visible.length) %
+                    (visible.length || 1);
+                  setActive(next);
+                  if (visible[next])
+                    document
+                      .getElementById(optionId(visible[next]))
+                      ?.scrollIntoView({ block: 'nearest' });
+                } else if (event.key === 'Enter' && activeModel) {
+                  event.preventDefault();
+                  if (!busy) choose(activeModel);
+                }
+              }}
+            />
+            <div
+              className="commerce-image-options scrollable"
+              id={`${id}-models`}
+              role="listbox"
+              aria-label="可用生图模型"
+              aria-busy={busy}
+            >
+              {[...groups].map(([provider, entries]) => (
+                <MenuGroup
+                  key={provider}
+                  label={catalog.providers.find((item) => item.id === provider)?.name ?? provider}
+                >
+                  {entries.map((model) => (
+                    <button
+                      type="button"
+                      key={identity(model)}
+                      id={optionId(model)}
+                      role="option"
+                      aria-selected={Boolean(current && identity(current) === identity(model))}
+                      className="commerce-image-option"
+                      data-active={activeModel === model || undefined}
+                      disabled={busy}
+                      onMouseMove={() => setActive(visible.indexOf(model))}
+                      onClick={() => choose(model)}
+                    >
+                      <span>{model.label === model.model ? model.model : model.label}</span>
+                      {current && identity(current) === identity(model) && (
+                        <IconCheckOutlineRegular size={14} />
+                      )}
+                    </button>
+                  ))}
+                </MenuGroup>
+              ))}
+              {!visible.length && (
+                <p className="commerce-image-empty">
+                  {query ? '没有匹配的模型' : '暂无生图模型，点击右上角刷新识别'}
+                </p>
+              )}
+            </div>
+            {error && (
+              <p className="commerce-image-notice" role="alert">
+                {error}
+              </p>
+            )}
+            {!error && catalog.warnings.length > 0 && (
+              <p className="commerce-image-notice">{catalog.warnings.join('；')}</p>
+            )}
+            <div className="commerce-image-menu-footer">
+              <button
+                type="button"
+                className="commerce-image-option"
+                disabled={busy || !selection}
+                onClick={() => choose(null)}
+              >
+                <span>使用默认模型</span>
+                <span className="commerce-image-secondary">
+                  {preferences.defaultModel?.model ?? '未设置'}
+                </span>
+                {!selection && <IconCheckOutlineRegular size={14} />}
+              </button>
+              <button
+                type="button"
+                className="commerce-image-option"
+                aria-label="设为默认生图模型"
+                disabled={busy || !current || defaultIsCurrent}
+                onClick={() =>
+                  current &&
+                  void run(async () =>
+                    setPreferences(await actions.select({ sessionId: null, selection: current })),
+                  )
+                }
+              >
+                <IconPinOutlineRegular size={14} />
+                <span>{defaultIsCurrent ? '当前模型已设为默认' : '将当前模型设为默认'}</span>
+              </button>
+            </div>
+          </MenuSurface>,
+          document.body,
         )}
-        {catalog.models.map((model) => (
-          <option key={identity(model)} value={identity(model)}>
-            {model.provider} / {model.model}
-          </option>
-        ))}
-      </select>
-      <button
-        aria-label="识别生图模型"
-        title="从现有提供商识别生图模型"
-        disabled={busy}
-        onClick={() =>
-          void run(async () => {
-            const value = await actions.load(true);
-            setCatalog(value.catalog);
-            setPreferences(value.preferences);
-            if (!value.catalog.models.length)
-              setError(value.catalog.warnings.join('；') || '现有提供商未返回生图模型。');
-          })
-        }
-      >
-        ↻
-      </button>
-      <button
-        aria-label="设为默认生图模型"
-        title="将当前选择设为默认生图模型"
-        disabled={busy || !current}
-        onClick={() =>
-          current &&
-          void run(async () =>
-            setPreferences(await actions.select({ sessionId: null, selection: current })),
-          )
-        }
-      >
-        ☆
-      </button>
-      {error && (
-        <span role="alert" title={error}>
-          {error}
-        </span>
-      )}
     </div>
   );
 }
 
 export function mountImages(ctx: Context) {
   // Capture the root-addressed Remote before entering any Session callback.
-  const executeCommand = ctx.remote.commands.execute;
+  const sendPrompt = ctx.remote.session.prompt;
+  // Host and Client share this TS project; the runtime here is the Client registry.
+  const sessions = ctx.sessions as unknown as ISessions;
   ctx.slots.inject('conversation.chat.turnTail', () =>
     ctx.slots.register(
       {
@@ -220,39 +421,75 @@ export function mountImages(ctx: Context) {
     ),
   );
 
-  // The pinned Host command parser accepts ASCII names. This alias delegates to
-  // its existing command Remote so lifecycle, attachments and errors stay native.
+  // A single localized command source uses the native Harness prompt admission.
+  // Both spellings enter the same Agent loop with native attachment handling.
   const claim = (sessionId: SessionId): CommandClaim => ({
-    name: 'imagen',
+    name: '创建图像',
     token: '/创建图像 ',
     hint: '描述要生成或修改的图片，可附加参考图',
     attachments: true,
     submit: async (args, _scope, attachments) => {
-      const execution = unwrap(await executeCommand(sessionId, `/imagen ${args}`, attachments));
-      if (!execution) return { kind: 'error', text: '创建图像命令不可用。' };
-      return execution.result.kind === 'error'
-        ? { kind: 'error', text: execution.result.text }
-        : { kind: 'success' };
+      if (!args.trim()) return { kind: 'error', text: '请描述要生成或修改的图片。' };
+      if (attachments.some((item) => item.type !== 'image'))
+        return { kind: 'error', text: '创建图像仅接受图片附件。' };
+      unwrap(
+        await sendPrompt({
+          requestId: crypto.randomUUID() as Parameters<typeof sendPrompt>[0]['requestId'],
+          sessionId,
+          mode: 'queue',
+          content: [
+            { type: 'text', text: `请使用 imagen 工具生成或编辑图像。\n${args.trim()}` },
+            ...attachments.filter((item) => item.type === 'image'),
+          ],
+        }),
+      );
+      return { kind: 'success' };
     },
   });
+  ctx.effect(() =>
+    ctx.commandUi.register({
+      name: 'imagen',
+      label: () => '创建图像',
+      description: () => '使用生图模型生成或编辑图片',
+      icon: IconSparkleRegular,
+      available: () => true,
+      ui: {
+        kind: 'action',
+        run: ({ sessionId }) => {
+          const scope = sessions.scope(sessionId);
+          if (!scope) return;
+          const input = ctx.conversation.input.for(scope);
+          input.beginCommand(claim(sessionId), {
+            start: 0,
+            end: 0,
+            draftRev: input.state.getSnapshot().draftRev,
+          });
+          input.focus();
+        },
+      },
+    }),
+  );
   ctx.effect(() =>
     ctx.inputTriggers.registerSource({
       trigger: '/',
       name: 'commerce-image-command',
-      order: -10,
+      order: 1,
       showGroupTitle: false,
-      candidates: async (_session, request) =>
-        '创建图像'.includes(request.query)
-          ? [{ name: '创建图像', description: '使用 imagen 工具生成或编辑图片' }]
-          : [],
-      lexicon: () => ['创建图像'],
+      candidates: async () => [],
+      lexicon: () => ['创建图像', 'imagen'],
       onPick: (pick) => ({ claim: claim(pick.session.sessionId) }),
       matchSpace: (session, token) =>
-        token === '/创建图像' ? { claim: claim(session.sessionId) } : undefined,
+        ['/创建图像', '/imagen'].includes(token)
+          ? { claim: { ...claim(session.sessionId), token: `${token} ` } }
+          : undefined,
       matchEnter: async (session, line) =>
-        /^\/创建图像(?=\s|$)/u.test(line) ? { claim: claim(session.sessionId) } : undefined,
+        /^\/(创建图像|imagen)(?=\s|$)/u.test(line)
+          ? { claim: { ...claim(session.sessionId), token: `${line.split(/\s/u)[0]} ` } }
+          : undefined,
       matchClaim: async (session, token) =>
-        token === '/创建图像' ? claim(session.sessionId) : undefined,
+        ['/创建图像', '/imagen'].includes(token)
+          ? { ...claim(session.sessionId), token: `${token} ` }
+          : undefined,
     }),
   );
 }

@@ -14,7 +14,7 @@ export async function apply(ctx: Context): Promise<void> {
   ctx.inject(['commerceCore'], (coreCtx) => {
     new FrameworkController(coreCtx);
     new BrowserController(coreCtx);
-    coreCtx.inject(['llm', 'settings', 'credentials', 'commands'], (imageCtx) => {
+    coreCtx.inject(['llm', 'settings', 'credentials'], (imageCtx) => {
       new ImageController(imageCtx);
     });
   });

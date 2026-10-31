@@ -181,7 +181,15 @@ export async function apply(ctx: Context) {
   ctx.inject(['remote.commerceBrowser', 'sidebarRight'], mountBrowserCommands);
   ctx.inject(['remote.commerceFramework', 'sidebarRight'], mountWorkbench);
   ctx.inject(
-    ['remote.commerceImages', 'remote.commands', 'inputTriggers', 'uiConversation'],
+    [
+      'remote.commerceImages',
+      'remote.session',
+      'inputTriggers',
+      'uiConversation',
+      'commandUi',
+      'conversation',
+      'sessions',
+    ],
     mountImages,
   );
 }

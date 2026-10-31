@@ -9,7 +9,7 @@ await build({
   platform: 'browser',
   format: 'cjs',
   target: 'chrome144',
-  external: ['react', 'react/jsx-runtime'],
+  external: ['react', 'react/jsx-runtime', 'react-dom', '@deepseek-ai/dsh-client-ui-primitives'],
   loader: { '.css': 'text', '.svg': 'text' },
   banner: {
     js: 'window.__ModuleLoader__.load({id:"@commerce/app",factory:(require)=>{var module={exports:{}};var exports=module.exports;',
