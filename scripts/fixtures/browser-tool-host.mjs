@@ -21,7 +21,8 @@ void runDesktopHost(({ ctx }) => {
         });
         return;
       }
-      if (!['open', 'tool'].includes(action)) throw new Error('Unknown browser test action.');
+      if (!['open', 'tool', 'clipboard-fixture'].includes(action))
+        throw new Error('Unknown browser test action.');
       const sessionId = request.sessionId;
       let handle;
       let agent = ctx.get('agents').get(sessionId);
@@ -35,6 +36,25 @@ void runDesktopHost(({ ctx }) => {
       }
       const abort = new AbortController();
       try {
+        if (action === 'clipboard-fixture') {
+          const session = ctx.get('sessions').get(sessionId);
+          session.append('turn/start', { turn: 1 });
+          session.append(
+            'user/message',
+            {
+              id: 'clipboard-user-message',
+              role: 'user',
+              source: { kind: 'user' },
+              content: [{ type: 'text', text: request.text }],
+            },
+            { surfaceOp: 'append' },
+          );
+          session.append('turn/end', { turn: 1, reason: { kind: 'completed' } });
+          await ctx.get('sessionPersistence').flush();
+          await ctx.get('workspaceRegistry').list()[0].attachSession(sessionId);
+          process.send({ test: 'browser-tool', id, result: { sessionId } });
+          return;
+        }
         const toolResult = await ctx.get('tools').execute({
           callId: `browser-smoke-${id}`,
           name: action === 'open' ? 'browser_open' : request.name,

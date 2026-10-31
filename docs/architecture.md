@@ -26,6 +26,8 @@ flowchart TB
 
 已实现工作台导航和页面，使用 `main` / `sidebar.panellist` Slots。页面通过共享 Typert contribution 调用 `commerceFramework/health`，由 Host 转到 Rust `core.health`，沿用 Harness 认证与严格参数校验。原生文件操作经独立 preload IPC 到 Electron 主进程，按窗口、主 frame、origin 和已选路径 ID 校验。
 
+Harness 消息复制和会话 ID 复制沿用上游 `navigator.clipboard` 链路；Electron 仅为应用主窗口、主 frame 且属于私有 Host origin 的请求允许 `clipboard-sanitized-write`，同时处理权限检查与请求。剪贴板读取、子 frame 和浏览器 Guest 的权限仍拒绝，不额外暴露剪贴板 IPC。
+
 应用内浏览器复用 Harness `ui-sidebar-browser` 面板。Electron 主进程管理 Guest 租约、工作区内存分区、导航策略与释放；应用 renderer 仅能挂载获准 Guest，外部网页不加载应用 preload、不访问 Node 或 Harness 内部 Host。浏览器基础设施不进入 Rust 业务层，也不注册店铺自动化工具。
 
 框架 `browser_*` 工具从 Agent 执行上下文取得会话，通过认证 Gateway 双向流将一次性请求送到该会话的右栏，再用 owner-bound 租约调用主进程的读取、交互与截图能力。主进程通过 Electron debugger 的进程内 CDP 会话操作同一个 Guest，不开放调试端口；固定脚本仅用于元素检查和表单操作，不接受模型传入脚本。元素引用绑定真实 DOM 节点、frame、页面代次与观察签名，截图坐标绑定原图与当前页面。每会话一个在途请求，接管、取消、超时、切换或断线后不重放。截图使用 Harness 附件服务，Rust 仍只负责项目应用状态。详见 `docs/browser.md`。

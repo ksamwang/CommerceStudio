@@ -219,10 +219,45 @@ export const desktopReady = !primaryInstance
         window.webContents.on('render-process-gone', (_event, details) =>
           console.error(`[CommerceStudio] Renderer stopped: ${details.reason}`),
         );
-        window.webContents.session.setPermissionRequestHandler((_contents, _permission, callback) =>
-          callback(false),
+        // Harness copy actions use navigator.clipboard. Grant writes only to the
+        // application main frame; clipboard reads and guest permissions stay denied.
+        const canWriteClipboard = (
+          contents: Electron.WebContents | null,
+          permission: string,
+          isMainFrame: boolean,
+          requestingUrl: string,
+        ) => {
+          if (
+            !window ||
+            contents !== window.webContents ||
+            permission !== 'clipboard-sanitized-write' ||
+            !isMainFrame
+          )
+            return false;
+          try {
+            return (
+              new URL(requestingUrl).origin === origin &&
+              new URL(contents.getURL()).origin === origin
+            );
+          } catch {
+            return false;
+          }
+        };
+        window.webContents.session.setPermissionRequestHandler(
+          (contents, permission, callback, details) =>
+            callback(
+              canWriteClipboard(contents, permission, details.isMainFrame, details.requestingUrl),
+            ),
         );
-        window.webContents.session.setPermissionCheckHandler(() => false);
+        window.webContents.session.setPermissionCheckHandler(
+          (contents, permission, requestingOrigin, details) =>
+            canWriteClipboard(
+              contents,
+              permission,
+              details.isMainFrame,
+              details.requestingUrl ?? requestingOrigin,
+            ),
+        );
         const browser = new DesktopBrowserGuests(() => origin);
         browser.bind(window);
         window.webContents.setWindowOpenHandler(({ url }) => {
