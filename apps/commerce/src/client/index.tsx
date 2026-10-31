@@ -10,6 +10,7 @@ import { frameworkRemote, type FrameworkHealth } from '../remote.js';
 import { mountBrand } from './brand.js';
 import css from './style.css';
 import { mountBrowserCommands } from './browser.js';
+import { mountImages } from './images.js';
 import { BrowserConnections, type BrowserConnectionsProps } from './browser-connections.js';
 
 declare global {
@@ -179,6 +180,10 @@ export async function apply(ctx: Context) {
   await ctx.remote.$mount(frameworkRemote);
   ctx.inject(['remote.commerceBrowser', 'sidebarRight'], mountBrowserCommands);
   ctx.inject(['remote.commerceFramework', 'sidebarRight'], mountWorkbench);
+  ctx.inject(
+    ['remote.commerceImages', 'remote.commands', 'inputTriggers', 'uiConversation'],
+    mountImages,
+  );
 }
 
 function mountWorkbench(ctx: Context) {

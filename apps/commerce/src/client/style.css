@@ -212,3 +212,38 @@
   font-size: 12px;
   overflow-wrap: anywhere;
 }
+/* The image model is one optional control in Harness's existing composer. */
+.commerce-image-model {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  font-size: 12px;
+}
+.commerce-image-model select {
+  max-width: 170px;
+  padding: 4px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.commerce-image-model button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 4px;
+}
+.commerce-image-model button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.commerce-image-model [role='alert'] {
+  color: var(--dsw-alias-label-secondary, #707a86);
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

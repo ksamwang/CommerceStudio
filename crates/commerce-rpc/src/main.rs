@@ -6,15 +6,20 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use std::{path::PathBuf, sync::Arc};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+mod images;
 
 fn params<T: DeserializeOwned>(value: Value) -> Result<T, Value> {
     serde_json::from_value(value).map_err(|e| json!({"code":-32602,"message":e.to_string()}))
 }
 async fn dispatch(
     service: Option<&CommerceService>,
+    images: &mut images::Images,
     method: &str,
     value: Value,
 ) -> Result<Value, Value> {
+    if method.starts_with("image.") {
+        return images.dispatch(method, value);
+    }
     if method == "core.health" {
         let _: Empty = params(value)?;
         return Ok(json!(Health {
@@ -79,6 +84,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             );
         }
     };
+    let mut images = images::Images::open(path.join("media"))?;
     let example = if framework_only {
         None
     } else {
@@ -128,6 +134,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 } else {
                     let result = dispatch(
                         example.as_ref().map(|(service, _, _)| service),
+                        &mut images,
                         request["method"].as_str().unwrap(),
                         request.get("params").cloned().unwrap_or_else(|| json!({})),
                     )

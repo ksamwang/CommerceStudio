@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { app, dialog, nativeImage, nativeTheme, shell } from 'electron';
 import { checkClipboard } from './clipboard-smoke.mjs';
+import { checkImages } from './images-smoke.mjs';
 import { checkBrowser } from './browser-smoke.mjs';
 import { checkBrowserTool } from './browser-tool-smoke.mjs';
 import { checkBrowserAutomation } from './browser-automation-smoke.mjs';
@@ -234,6 +235,7 @@ void import('../../apps/desktop/dist/main.js')
     await screenshot('-conversation');
     assert.equal(await evaluate('document.body.innerText.includes("deepseek-harness")'), false);
     const clipboardChecks = await checkClipboard(window, requestBrowserTool, { waitFor });
+    const imageChecks = await checkImages(window, requestBrowserTool, { waitFor, screenshot });
     const browserChecks = await checkBrowser(window, { waitFor, screenshot });
     const agentBrowserChecks = await checkBrowserTool(window, requestBrowserTool, {
       waitFor,
@@ -283,6 +285,7 @@ void import('../../apps/desktop/dist/main.js')
       accountFreeSettings: true,
       apiKeyEditor: true,
       ...clipboardChecks,
+      ...imageChecks,
       ...browserChecks,
       ...agentBrowserChecks,
       ...automationChecks,

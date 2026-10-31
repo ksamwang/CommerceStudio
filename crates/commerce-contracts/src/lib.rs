@@ -1,5 +1,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+mod images;
+pub use images::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -143,6 +145,22 @@ pub struct Method<P, R> {
 /// Type-generation input only. Method names and payloads originate in Rust.
 #[derive(JsonSchema)]
 pub struct CommerceProtocol {
+    #[serde(rename = "image.preferences")]
+    pub image_preferences: Method<Empty, ImagePreferences>,
+    #[serde(rename = "image.select")]
+    pub image_select: Method<SetImageModel, ImagePreferences>,
+    #[serde(rename = "image.create")]
+    pub image_create: Method<CreateImageJob, ImageJob>,
+    #[serde(rename = "image.list")]
+    pub image_list: Method<ImageSession, Vec<ImageJob>>,
+    #[serde(rename = "image.get")]
+    pub image_get: Method<ImageJobKey, ImageJob>,
+    #[serde(rename = "image.claim")]
+    pub image_claim: Method<ImageJobKey, ImageJob>,
+    #[serde(rename = "image.cancel")]
+    pub image_cancel: Method<ImageJobKey, ImageJob>,
+    #[serde(rename = "image.settle")]
+    pub image_settle: Method<SettleImageJob, ImageJob>,
     #[serde(rename = "core.health")]
     pub health: Method<Empty, Health>,
     #[serde(rename = "product.create")]

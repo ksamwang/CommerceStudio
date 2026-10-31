@@ -8,6 +8,8 @@ CommerceStudio 只面向桌面端。Electron 是桌面宿主，DeepSeek Harness 
 
 复用 Harness 的界面、Agent 会话、模型选择、设置、凭据、工具、MCP 与 Skills。CommerceStudio 通过 profile overlay 与 Cordis 插件扩展它，不修改 `node_modules`。
 
+图像生成作为 `imagen` 工具和 `/创建图像` 会话命令扩展，沿用现有提供商配置与 Agent 执行链路；模型选择是输入栏辅助控件，结果通过 Harness 图片组件展示在该轮会话中。没有独立生图工作台，协议和验证说明见 [会话图像生成](images.md)。
+
 Rust 作为 Harness 管理的子进程提供版本化 JSON-RPC 能力。Electron 管理窗口和原生文件接口，Harness 管理配置、会话、Agent 与插件。官方桌面应用也采用 Electron；其私有桌面包没有直接作为 npm 宿主复用，本项目使用自己的薄壳，继续复用发布的 Harness 公共运行时。
 
 ## 启动路径

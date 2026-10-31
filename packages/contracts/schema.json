@@ -5,28 +5,60 @@
   "type": "object",
   "properties": {
     "core.health": {
-      "$ref": "#/$defs/Method"
+      "$ref": "#/$defs/Method7"
     },
-    "product.create": {
-      "$ref": "#/$defs/Method2"
+    "image.cancel": {
+      "$ref": "#/$defs/Method5"
     },
-    "task.advance": {
-      "$ref": "#/$defs/Method4"
+    "image.claim": {
+      "$ref": "#/$defs/Method5"
     },
-    "task.approve": {
-      "$ref": "#/$defs/Method6"
-    },
-    "task.create": {
+    "image.create": {
       "$ref": "#/$defs/Method3"
     },
-    "task.get": {
+    "image.get": {
+      "$ref": "#/$defs/Method5"
+    },
+    "image.list": {
       "$ref": "#/$defs/Method4"
     },
+    "image.preferences": {
+      "$ref": "#/$defs/Method"
+    },
+    "image.select": {
+      "$ref": "#/$defs/Method2"
+    },
+    "image.settle": {
+      "$ref": "#/$defs/Method6"
+    },
+    "product.create": {
+      "$ref": "#/$defs/Method8"
+    },
+    "task.advance": {
+      "$ref": "#/$defs/Method10"
+    },
+    "task.approve": {
+      "$ref": "#/$defs/Method12"
+    },
+    "task.create": {
+      "$ref": "#/$defs/Method9"
+    },
+    "task.get": {
+      "$ref": "#/$defs/Method10"
+    },
     "task.list": {
-      "$ref": "#/$defs/Method5"
+      "$ref": "#/$defs/Method11"
     }
   },
   "required": [
+    "image.preferences",
+    "image.select",
+    "image.create",
+    "image.list",
+    "image.get",
+    "image.claim",
+    "image.cancel",
+    "image.settle",
     "core.health",
     "product.create",
     "task.create",
@@ -50,6 +82,62 @@
       "required": [
         "taskId",
         "expectedDraftHash"
+      ]
+    },
+    "CreateImageJob": {
+      "type": "object",
+      "properties": {
+        "endpoint": {
+          "description": "Credential-free endpoint snapshot, resolved by Host before admission.",
+          "type": "string"
+        },
+        "mask": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ImageReference"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "operationKey": {
+          "type": "string"
+        },
+        "options": {
+          "$ref": "#/$defs/ImageOptions"
+        },
+        "prompt": {
+          "type": "string"
+        },
+        "references": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ImageReference"
+          }
+        },
+        "selection": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ImageModel"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sessionId": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "sessionId",
+        "operationKey",
+        "endpoint",
+        "prompt",
+        "references",
+        "options"
       ]
     },
     "CreateProduct": {
@@ -123,6 +211,298 @@
         "protocolVersion",
         "applicationVersion",
         "mode"
+      ]
+    },
+    "ImageAsset": {
+      "type": "object",
+      "properties": {
+        "original": {
+          "$ref": "#/$defs/ImageOriginal"
+        },
+        "preview": {
+          "$ref": "#/$defs/ImageReference"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "preview",
+        "original"
+      ]
+    },
+    "ImageJob": {
+      "type": "object",
+      "properties": {
+        "assets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ImageAsset"
+          }
+        },
+        "createdAt": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "definitionVersion": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "id": {
+          "type": "string"
+        },
+        "input": {
+          "$ref": "#/$defs/CreateImageJob"
+        },
+        "message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "providerRequestId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "selection": {
+          "$ref": "#/$defs/ImageModel"
+        },
+        "status": {
+          "$ref": "#/$defs/ImageJobStatus"
+        },
+        "updatedAt": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "definitionVersion",
+        "input",
+        "selection",
+        "status",
+        "assets",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ImageJobKey": {
+      "type": "object",
+      "properties": {
+        "jobId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "sessionId",
+        "jobId"
+      ]
+    },
+    "ImageJobStatus": {
+      "type": "string",
+      "enum": [
+        "queued",
+        "running",
+        "completed",
+        "failed",
+        "cancelled",
+        "needs_reconciliation"
+      ]
+    },
+    "ImageModel": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "type": "string"
+        },
+        "protocol": {
+          "$ref": "#/$defs/ImageProtocol"
+        },
+        "provider": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "provider",
+        "model",
+        "protocol"
+      ]
+    },
+    "ImageOptions": {
+      "type": "object",
+      "properties": {
+        "aspectRatio": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "background": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "count": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "outputFormat": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "quality": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "size": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "ImageOriginal": {
+      "type": "object",
+      "properties": {
+        "attachmentId": {
+          "type": "string"
+        },
+        "bytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "attachmentId",
+        "bytes",
+        "name"
+      ]
+    },
+    "ImagePreferences": {
+      "type": "object",
+      "properties": {
+        "defaultModel": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ImageModel"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sessions": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/ImageModel"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "sessions"
+      ]
+    },
+    "ImageProtocol": {
+      "type": "string",
+      "enum": [
+        "openai_images",
+        "gemini_content",
+        "gemini_interactions",
+        "gemini_imagen"
+      ]
+    },
+    "ImageReference": {
+      "description": "Harness reference metadata, never a file path or encoded image bytes.",
+      "type": "object",
+      "properties": {
+        "attachmentId": {
+          "type": "string"
+        },
+        "bytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "height": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "mediaType": {
+          "type": "string"
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "width": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "attachmentId",
+        "mediaType",
+        "bytes",
+        "width",
+        "height"
+      ]
+    },
+    "ImageSession": {
+      "type": "object",
+      "properties": {
+        "limit": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0
+        },
+        "offset": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0
+        },
+        "sessionId": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "sessionId"
       ]
     },
     "ListingDraft": {
@@ -266,7 +646,7 @@
           "$ref": "#/$defs/Empty"
         },
         "result": {
-          "$ref": "#/$defs/Health"
+          "$ref": "#/$defs/ImagePreferences"
         }
       },
       "required": [
@@ -274,37 +654,7 @@
         "result"
       ]
     },
-    "Method2": {
-      "type": "object",
-      "properties": {
-        "params": {
-          "$ref": "#/$defs/CreateProduct"
-        },
-        "result": {
-          "$ref": "#/$defs/Product"
-        }
-      },
-      "required": [
-        "params",
-        "result"
-      ]
-    },
-    "Method3": {
-      "type": "object",
-      "properties": {
-        "params": {
-          "$ref": "#/$defs/CreateTask"
-        },
-        "result": {
-          "$ref": "#/$defs/ListingTask"
-        }
-      },
-      "required": [
-        "params",
-        "result"
-      ]
-    },
-    "Method4": {
+    "Method10": {
       "type": "object",
       "properties": {
         "params": {
@@ -319,7 +669,7 @@
         "result"
       ]
     },
-    "Method5": {
+    "Method11": {
       "type": "object",
       "properties": {
         "params": {
@@ -337,11 +687,134 @@
         "result"
       ]
     },
-    "Method6": {
+    "Method12": {
       "type": "object",
       "properties": {
         "params": {
           "$ref": "#/$defs/ApproveTask"
+        },
+        "result": {
+          "$ref": "#/$defs/ListingTask"
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method2": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/SetImageModel"
+        },
+        "result": {
+          "$ref": "#/$defs/ImagePreferences"
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method3": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/CreateImageJob"
+        },
+        "result": {
+          "$ref": "#/$defs/ImageJob"
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method4": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/ImageSession"
+        },
+        "result": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ImageJob"
+          }
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method5": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/ImageJobKey"
+        },
+        "result": {
+          "$ref": "#/$defs/ImageJob"
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method6": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/SettleImageJob"
+        },
+        "result": {
+          "$ref": "#/$defs/ImageJob"
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method7": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/Empty"
+        },
+        "result": {
+          "$ref": "#/$defs/Health"
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method8": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/CreateProduct"
+        },
+        "result": {
+          "$ref": "#/$defs/Product"
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method9": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/CreateTask"
         },
         "result": {
           "$ref": "#/$defs/ListingTask"
@@ -390,6 +863,69 @@
         "priceMinor",
         "currency",
         "createdAt"
+      ]
+    },
+    "SetImageModel": {
+      "type": "object",
+      "properties": {
+        "selection": {
+          "description": "None clears the selection, allowing the application default to apply.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ImageModel"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sessionId": {
+          "description": "None changes the application default; Some changes only this session.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "SettleImageJob": {
+      "type": "object",
+      "properties": {
+        "assets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ImageAsset"
+          }
+        },
+        "jobId": {
+          "type": "string"
+        },
+        "message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "providerRequestId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "status": {
+          "$ref": "#/$defs/ImageJobStatus"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "sessionId",
+        "jobId",
+        "status",
+        "assets"
       ]
     },
     "StepRecord": {

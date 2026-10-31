@@ -1,4 +1,20 @@
 export type { CommerceProtocol } from './generated.js';
+export type {
+  ImageProtocol,
+  ImageModel,
+  ImagePreferences,
+  SetImageModel,
+  ImageReference,
+  ImageOriginal,
+  ImageAsset,
+  ImageOptions,
+  CreateImageJob,
+  ImageJobStatus,
+  ImageJob,
+  ImageJobKey,
+  ImageSession,
+  SettleImageJob,
+} from './generated.js';
 export type { DesktopBridge, DesktopSelection } from './desktop.js';
 import type { CommerceProtocol } from './generated.js';
 export type Product = CommerceProtocol['product.create']['result'];
