@@ -33,7 +33,13 @@ async function checkCopyActions(window, request, waitFor) {
   const write = await evaluate(`navigator.clipboard.writeText(${JSON.stringify(text)}).then(
     () => 'written', error => error.name + ': ' + error.message)`);
   assert.equal(write, 'written', 'The desktop must allow text copying to the system clipboard.');
-  assert.equal(await readText(), text);
+  // Chromium may acknowledge before the native asynchronous clipboard reader
+  // observes the new sequence number on Windows.
+  const clipboardDeadline = Date.now() + 5000;
+  while ((await readText()) !== text) {
+    assert(Date.now() < clipboardDeadline, 'Native clipboard must observe the completed write.');
+    await delay(50);
+  }
   assert.equal(
     await evaluate(`navigator.clipboard.readText().then(
     () => 'allowed', error => error.name)`),

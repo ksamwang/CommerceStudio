@@ -4,6 +4,11 @@ import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment';
 import type {} from '@deepseek-ai/dsh-attachment';
 import { browserActionSchema, browserUrl, type BrowserAction } from './browser-protocol.js';
 import type { BrowserBroker } from './browser-broker.js';
+import { z } from 'zod';
+import {
+  browserDevtoolsSchemas,
+  browserDevtoolsDescriptions,
+} from './browser-devtools-protocol.js';
 
 const tab = {
   tabId: {
@@ -32,6 +37,31 @@ const definitions: {
   description: string;
   parameters: ParameterSchemaSpec;
 }[] = [
+  ...browserDevtoolsSchemas.map((schema) => {
+    const json = z.toJSONSchema(schema, { io: 'input' });
+    const action = schema.shape.action.value;
+    return {
+      action,
+      description: browserDevtoolsDescriptions[action],
+      parameters: Object.fromEntries(
+        Object.entries(json.properties ?? {})
+          .filter(([key]) => key !== 'action')
+          .map(([key, property]) => [
+            key,
+            {
+              // Harness's public schema DSL is narrower than JSON Schema. Zod still
+              // enforces all bounds at execution and IPC boundaries.
+              ...Object.fromEntries(
+                Object.entries(property as object).filter(([name]) =>
+                  ['type', 'enum', 'const', 'default', 'description', 'title'].includes(name),
+                ),
+              ),
+              ...(json.required?.includes(key) ? { required: true } : {}),
+            },
+          ]),
+      ) as ParameterSchemaSpec,
+    };
+  }),
   {
     action: 'tabs',
     description:

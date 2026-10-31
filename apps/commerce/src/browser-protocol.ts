@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { browserDevtoolsSchemas } from './browser-devtools-protocol.js';
 
 export function browserUrl(value: string, applicationOrigin?: string): string {
   if (value.length > 4096 || !URL.canParse(value)) throw new Error('请提供完整的 HTTP(S) 网址。');
@@ -20,6 +21,7 @@ const identity = z.string().min(1).max(200);
 const tab = { tabId: identity.optional() };
 const target = { tabId: identity, ref: identity };
 export const browserActionSchema = z.discriminatedUnion('action', [
+  ...browserDevtoolsSchemas,
   z.object({ action: z.literal('tabs') }).strict(),
   z
     .object({

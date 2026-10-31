@@ -112,7 +112,7 @@ export class DesktopBrowserGuests {
         webviewTag: false,
         plugins: false,
         navigateOnDragDrop: false,
-        disableDialogs: true,
+        disableDialogs: false,
         devTools: false,
       });
       params.httpreferrer = '';
@@ -134,6 +134,10 @@ export class DesktopBrowserGuests {
             owner.send('commerce:browser:takeover-changed', { lease: attachedLease, paused });
         },
       );
+      // Attach Page/Network before the placeholder is navigated to a real site.
+      // This also lets the Agent handle JavaScript dialogs raised during loading.
+      const prepared = automation.prepare();
+      prepared.catch(() => {});
       guest.once('dom-ready', () => {
         const url = guest.getURL();
         const id = (
@@ -146,8 +150,12 @@ export class DesktopBrowserGuests {
         }
         lease.guest = guest;
         lease.automation = automation;
-        lease.resolveNavigation(navigation);
         attachedLease = id;
+        void prepared
+          .then(() => lease.resolveNavigation(navigation))
+          .catch(() => {
+            if (!guest.isDestroyed()) guest.close({ waitForBeforeUnload: false });
+          });
         guest.once('destroyed', () => this.leases.delete(id));
       });
       guest.setWindowOpenHandler(({ url, postBody }) => {
@@ -301,7 +309,11 @@ export class DesktopBrowserGuests {
     browserSession.setPermissionCheckHandler(() => false);
     browserSession.setDevicePermissionHandler(() => false);
     browserSession.setDisplayMediaRequestHandler((_request, callback) => callback({}));
-    browserSession.on('will-download', (event) => event.preventDefault());
+    browserSession.on('will-download', (event, item, contents) => {
+      const lease = [...this.leases.values()].find((lease) => lease.guest === contents);
+      if (lease?.automation) lease.automation.acceptDownload(event, item);
+      else event.preventDefault();
+    });
     browserSession.webRequest.onBeforeRequest((details, callback) => {
       if (!URL.canParse(details.url)) return callback({ cancel: true });
       const url = new URL(details.url);

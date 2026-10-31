@@ -70,7 +70,7 @@ node scripts/migrate-workspace.mjs "E:\AIDEV\CommerceStudio\.harness" --restore
 
 产品 overlay 显式启用 `ui-sidebar-browser`。会话右侧的「开始」页与新标签页复用 Harness 的浏览器入口、地址校验、导航、标题和标签状态；没有新增浏览器前端。Electron preload 只提供上游 `DesktopBrowserBridge` 协议的 acquire / release / onOpenRequested，通过 `dshDesktop.browser` 供该插件使用。
 
-主进程 `DesktopBrowserGuests` 为每个页签颁发租约，挂载时核对 owner、分区与唯一租约，覆盖 renderer 提供的 webPreferences，移除 preload。Guest 使用 sandbox、contextIsolation 与 webSecurity，禁止 Node、嵌套 webview、设备权限、下载和原生弹窗。HTTP(S) popup 转为新的 Harness 标签页；用户主动点击工具栏的外部打开按钮才交给系统浏览器。
+主进程 `DesktopBrowserGuests` 为每个页签颁发租约，挂载时核对 owner、分区与唯一租约，覆盖 renderer 提供的 webPreferences，移除 preload。Guest 使用 sandbox、contextIsolation 与 webSecurity，禁止 Node、嵌套 webview 和设备权限。下载默认阻止，仅在用户通过原生选择器为该标签授权目录后允许；网页 JavaScript 弹窗通过固定工具观察和处理。HTTP(S) popup 转为新的 Harness 标签页；用户主动点击工具栏的外部打开按钮才交给系统浏览器。
 
 工作区路径在 Windows 上规范化并忽略大小写，同一工作区内的页签共享仅驻内存的站点分区，其他工作区分开。该分区与应用身份分区独立，并阻断当前 Harness Host 端口上的 loopback 别名请求。关闭页签、应用 renderer 重载或退出会释放对应 guest。重启保留上游保存的标题与 URL，需手动恢复页面；Cookie、页面内存与未保存的表单不会跨进程恢复。
 
@@ -79,6 +79,8 @@ node scripts/migrate-workspace.mjs "E:\AIDEV\CommerceStudio\.harness" --restore
 客户端按 Harness 标签标识取得 main 颁发的 Guest 租约，经窄 preload 方法 `commerceBrowserNavigation.observe/cancel` 等待主进程的 Chromium 导航事件。仅在 `did-finish-load` 后返回最终地址和标题；提交地址、空白页、HTTP 错误或网络错误均不构成成功。主进程验证窗口与租约所有权。切离会话、取消、超时、关闭标签或断线会终止等待，重连不重放请求。Host、客户端和主进程分别限制等待时间为 25、22、20 秒。
 
 `browser_read` 经主进程读取 Chromium 可访问性树，返回页面文本、控件和临时元素引用；同源/跨域 iframe 与 Shadow DOM 复用实际页面，不创建隐藏浏览器。交互工具通过同一会话流调用主进程内 CDP，支持点击、填写、选择、按键、滚动、悬停、拖拽、等待文字、导航、历史与标签管理。`browser_screenshot` 返回 Harness 持久附件；`browser_pointer` 只接受该截图的 ID 与坐标，执行前校验页面画面，Host 处理附件缩放后的坐标映射。renderer 不获得任意 CDP 或 JavaScript 执行入口。
+
+`browser_capabilities` 与按 DevTools 类别注册的工具在同一链路提供 Elements、Console、Network、Cookie/Storage、IndexedDB/Cache/Service Worker、Sources/Debugger、Performance/Memory、Emulation、JavaScript 弹窗及上传下载能力。它们只读取实际 Guest 数据；不开放任意代码或 CDP 方法，不访问应用分区。详细操作与有界输出约定见 [浏览器操作](browser.md#devtools-能力)。
 
 页面数据按不可信网页内容提供给模型，密码框值在结构化读取中脱敏。导航、用户输入与节点替换会使旧引用失效。右键标签菜单可暂停/恢复 Agent，暂停会中断在途操作；操作期间的手动按键/点击也会中断并接管。输入事件发送前核对应用当前 DOM 焦点确实是该租约的 webview，防止文本落到会话输入框。点击派发只代表输入已发出，工具同时返回新页面状态供判断，不能直接推断上架、付款等业务成功。详细协议和边界见 [浏览器操作](browser.md)。店铺自动化业务与持久店铺身份后置。主进程基础策略与上游浏览器桥适配自上游固定提交，许可证见 `THIRD_PARTY_NOTICES.md`。
 

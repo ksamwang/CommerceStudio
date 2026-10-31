@@ -32,6 +32,8 @@ Harness 消息复制和会话 ID 复制沿用上游 `navigator.clipboard` 链路
 
 框架 `browser_*` 工具从 Agent 执行上下文取得会话，通过认证 Gateway 双向流将一次性请求送到该会话的右栏，再用 owner-bound 租约调用主进程的读取、交互与截图能力。主进程通过 Electron debugger 的进程内 CDP 会话操作同一个 Guest，不开放调试端口；固定脚本仅用于元素检查和表单操作，不接受模型传入脚本。元素引用绑定真实 DOM 节点、frame、页面代次与观察签名，截图坐标绑定原图与当前页面。每会话一个在途请求，接管、取消、超时、切换或断线后不重放。截图使用 Harness 附件服务，Rust 仍只负责项目应用状态。详见 `docs/browser.md`。
 
+DevTools 适配器按固定操作暴露 Network、Console、Cookie、网页存储、应用缓存/数据库、源码调试、性能内存与环境模拟；记录有界且引用绑定标签，站点数据不触达应用分区。文件适配器只接受原生选择器返回的文件和下载目录，不接受模型或渲染器提供路径。网页弹窗可由专用工具处理；人工接管会停止记录和采样并释放调试暂停。它们属于桌面浏览器基础设施，不进入 Rust 业务服务。
+
 默认用户文件工作区属于 CommerceStudio，位于系统文档目录下的 `CommerceStudio/default-workspace`。Electron 传递系统文档路径，Host 在提供渲染入口前通过公开 Workspace Registry 初始化；仓库 cwd 与用户文件目录各自独立。已有路径的变更属于关闭应用后的显式迁移：保持 workspace/session ID，只重定位 registry 与 Session header，不重写历史事件，不重置模型设置与凭据。离线迁移有原件备份、格式校验和中断恢复，详见 `docs/framework.md`。
 
 品牌与账号装配也属于项目扩展：profile overlay 停用官方品牌、账号界面、账号 API 和账号模型提供方，保留 API Key 提供方、凭据与设置。侧栏与会话品牌通过公开 Slots 注册，官方欢迎说明通过 Slot priority 替换为自动完成步骤；模型首次引导使用公开 `credentialOnboarding: false` 配置停用。独立设置齿轮复用上游 fallback launcher，无需登录。内部 Host 认证继续保留，用户模型配置、凭据与会话不迁移、不重置。品牌源文件位于 `assets/brand/`，PNG / ICO 由锁定依赖的生成器产生。
