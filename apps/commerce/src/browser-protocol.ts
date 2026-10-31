@@ -1,6 +1,12 @@
 import { z } from 'zod';
 import { browserDevtoolsSchemas } from './browser-devtools-protocol.js';
 
+export const browserMaxPngBytes = 6_000_000;
+const browserMaxPngBase64Length = Math.ceil(browserMaxPngBytes / 3) * 4;
+// The Gateway counts the complete JSON uplink frame before the receiver reads
+// it. Reserve room for the largest supported screenshot plus escaped metadata.
+export const browserStreamInboxBytes = browserMaxPngBase64Length + 2_000_000;
+
 export function browserUrl(value: string, applicationOrigin?: string): string {
   if (value.length > 4096 || !URL.canParse(value)) throw new Error('请提供完整的 HTTP(S) 网址。');
   const url = new URL(value);
@@ -99,7 +105,7 @@ export const browserSuccessSchema = z
     status: z.literal('ok'),
     tabId: identity,
     data: z.string().max(150000),
-    png: z.string().max(8000000).optional(),
+    png: z.string().max(browserMaxPngBase64Length).optional(),
   })
   .strict();
 export type BrowserSuccess = z.infer<typeof browserSuccessSchema>;

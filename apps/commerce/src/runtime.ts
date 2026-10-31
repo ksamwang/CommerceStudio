@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { loadLayeredEnv } from '@deepseek-ai/dsh-app-boot';
 import { runProfile } from '@deepseek-ai/dsh/profile-boot';
 import type {} from '@deepseek-ai/dsh-workspace';
+import { browserStreamInboxBytes } from './browser-protocol.js';
 
 const projectRoot = fileURLToPath(new URL('../../../', import.meta.url));
 
@@ -38,6 +39,7 @@ export async function startHarness(args: readonly string[] = []) {
       `- id: llm-deepseek-account\n  disabled: true\n` +
       `- id: ui-sidebar-browser\n  disabled: false\n` +
       `- id: ui-settings-models\n  config:\n    credentialOnboarding: false\n` +
+      `- id: typert-gateway\n  config:\n    streamInboxBytes: ${browserStreamInboxBytes}\n` +
       `- insert:\n    - id: commerce-studio\n      name: ${JSON.stringify(pluginPath)}\n`,
   );
   const runtime = await runProfile({

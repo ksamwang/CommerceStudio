@@ -1,6 +1,6 @@
 import { randomUUID, createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import type { BrowserAction } from '@commerce/app/browser-protocol';
+import { browserMaxPngBytes, type BrowserAction } from '@commerce/app/browser-protocol';
 import {
   browserDevtoolsSchemas,
   type BrowserDevtoolsAction,
@@ -820,7 +820,7 @@ export class BrowserAutomation {
         });
         this.check(signal);
         const png = image.toPNG();
-        if (png.length > 6_000_000) throw new Error('截图过大，请缩小窗口后重试。');
+        if (png.length > browserMaxPngBytes) throw new Error('截图过大，请缩小窗口后重试。');
         const { cssVisualViewport } = await this.send('Page.getLayoutMetrics');
         this.screenshot = {
           id: randomUUID(),

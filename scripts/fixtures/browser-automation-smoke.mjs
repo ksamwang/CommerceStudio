@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { webContents } from 'electron';
+import { screenshotNoiseExpression } from './browser-screenshot-noise.mjs';
 
 /** Real public tools -> authenticated Gateway -> visible Chromium, with zero model calls. */
 export async function checkBrowserAutomation(window, request, { waitFor, screenshot }) {
@@ -158,12 +159,23 @@ export async function checkBrowserAutomation(window, request, { waitFor, screens
       JSON.stringify(current.state).includes('Drop completed'),
       'HTML drag-and-drop must complete.',
     );
+    await tool('browser_evaluate', { tabId, expression: screenshotNoiseExpression });
     const shot = await tool('browser_screenshot', { tabId });
     assert(shot.result.value.attachment.width > 0);
+    assert(
+      shot.result.value.attachment.bytes > 262144,
+      'Screenshot must exceed the default Gateway 256 KiB uplink inbox: ' +
+        JSON.stringify(shot.result.value.attachment),
+    );
     assert(
       shot.result.content.some((block) => block.type === 'image'),
       'Screenshots must use Harness image attachments.',
     );
+    await tool('browser_evaluate', {
+      tabId,
+      expression: "document.querySelector('#screenshot-noise').remove()",
+    });
+    current = await tool('browser_read', { tabId });
     current = await tool('browser_hover', { tabId, ref: find(current.state, 'Drawing canvas') });
     const canvasShot = await tool('browser_screenshot', { tabId });
     const canvasGuest = webContents
@@ -294,6 +306,7 @@ export async function checkBrowserAutomation(window, request, { waitFor, screens
       browserTrustedInput: true,
       browserShadowAndFrames: true,
       browserScreenshotAttachment: true,
+      browserLargeScreenshotStreamContinuity: true,
       browserVisualPointer: true,
       browserReadPagination: true,
       browserManualTakeover: true,

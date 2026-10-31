@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { writeFile, mkdir } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
+import { screenshotNoiseExpression } from './browser-screenshot-noise.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const require = createRequire(import.meta.url),
@@ -282,8 +283,19 @@ void import('../../apps/desktop/dist/main.js')
             '(()=>{const b=document.querySelector("button");b.onclick=()=>document.querySelector("output").textContent="Pointer clicked";const r=b.getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2,width:innerWidth,height:innerHeight}})()',
         })
       ).result.result.value;
+      await tool('browser_evaluate', {
+        tabId,
+        expression: screenshotNoiseExpression,
+      });
       const screenshot = await raw('browser_screenshot', { tabId });
-      assert(!screenshot.isError && screenshot.value.attachment.attachmentId);
+      assert(
+        !screenshot.isError && screenshot.value.attachment?.attachmentId,
+        'Large browser screenshot: ' + JSON.stringify(screenshot).slice(0, 1500),
+      );
+      assert(
+        screenshot.value.attachment.bytes > 262144,
+        'Fixture must exceed the default Gateway 256 KiB uplink inbox',
+      );
       const shot = JSON.parse(screenshot.value.data);
       await tool('browser_pointer', {
         tabId,
@@ -293,6 +305,16 @@ void import('../../apps/desktop/dist/main.js')
         y: (position.y * shot.height) / position.height,
       });
       await tool('browser_wait', { tabId, text: 'Pointer clicked' });
+      const nextScreenshot = await raw('browser_screenshot', { tabId });
+      assert(!nextScreenshot.isError && nextScreenshot.value.attachment?.attachmentId);
+      assert(
+        (await request('status')).connected.includes(sessionId),
+        'Repeated large screenshots preserve the session control stream',
+      );
+      await tool('browser_evaluate', {
+        tabId,
+        expression: "document.querySelector('#screenshot-noise').remove()",
+      });
       const large = await tool('browser_evaluate', { tabId, expression: `'x'.repeat(90000)` });
       assert(large.resultId && large.nextOffset);
       const page = await tool('browser_cdp', {
@@ -377,6 +399,7 @@ void import('../../apps/desktop/dist/main.js')
             existingProfileTabs: true,
             sharedPageAutomation: true,
             screenshotAttachment: true,
+            largeScreenshotStreamContinuity: true,
             rawCdpAndJavaScript: true,
             networkAndCookies: true,
             nativeMessageChunking: true,
