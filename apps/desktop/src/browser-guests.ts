@@ -10,15 +10,19 @@ import type {
 import {
   browserObservationSchema,
   browserUrl,
+  browserExecutionSchema,
+  type BrowserSuccess,
   type BrowserLoaded,
 } from '@commerce/app/browser-protocol';
 import { BrowserNavigation } from './browser-navigation.js';
+import { BrowserAutomation } from './browser-automation.js';
 
 interface GuestLease {
   readonly owner: WebContents;
   readonly partition: string;
   attached: boolean;
   guest?: WebContents;
+  automation?: BrowserAutomation;
   readonly ready: Promise<BrowserNavigation>;
   resolveNavigation(navigation: BrowserNavigation): void;
 }
@@ -116,6 +120,20 @@ export class DesktopBrowserGuests {
     owner.on('did-attach-webview', (_event, guest) => {
       const navigation = new BrowserNavigation(guest, (url) => this.allowedNavigation(url));
       let attachedLease: DesktopBrowserLeaseId | undefined;
+      const automation = new BrowserAutomation(
+        guest,
+        (url) => this.allowedNavigation(url),
+        async () => {
+          if (owner.isDestroyed() || !attachedLease) return false;
+          return owner.executeJavaScript(
+            `document.activeElement?.tagName === 'WEBVIEW' && document.activeElement?.getAttribute('name') === ${JSON.stringify(attachedLease)}`,
+          );
+        },
+        (paused) => {
+          if (attachedLease && !owner.isDestroyed())
+            owner.send('commerce:browser:takeover-changed', { lease: attachedLease, paused });
+        },
+      );
       guest.once('dom-ready', () => {
         const url = guest.getURL();
         const id = (
@@ -127,6 +145,7 @@ export class DesktopBrowserGuests {
           return;
         }
         lease.guest = guest;
+        lease.automation = automation;
         lease.resolveNavigation(navigation);
         attachedLease = id;
         guest.once('destroyed', () => this.leases.delete(id));
@@ -204,6 +223,64 @@ export class DesktopBrowserGuests {
     if (typeof id !== 'string') throw new Error('无效的浏览器请求。');
     const observation = this.observations.get(id);
     if (observation?.owner === owner) observation.abort.abort();
+  }
+
+  describe(owner: WebContents, value: unknown) {
+    if (!Array.isArray(value) || value.length > 100 || !value.every((id) => typeof id === 'string'))
+      throw new Error('无效的标签列表。');
+    return value.map((id) => {
+      const lease = this.leases.get(id as DesktopBrowserLeaseId);
+      if (!lease || lease.owner !== owner) throw new Error('浏览器标签不属于当前窗口。');
+      return {
+        lease: id,
+        url: lease.guest?.getURL() ?? '',
+        title: lease.guest?.getTitle() ?? '',
+        paused: lease.automation?.isPaused ?? false,
+      };
+    });
+  }
+
+  takeover(owner: WebContents, value: unknown): void {
+    if (
+      !value ||
+      typeof value !== 'object' ||
+      !('lease' in value) ||
+      typeof value.lease !== 'string' ||
+      !('paused' in value) ||
+      typeof value.paused !== 'boolean'
+    )
+      throw new Error('无效的接管请求。');
+    const lease = this.leases.get(value.lease as DesktopBrowserLeaseId);
+    if (!lease || lease.owner !== owner || !lease.automation)
+      throw new Error('浏览器标签不属于当前窗口或尚未挂载。');
+    lease.automation.takeover(value.paused);
+    if (value.paused)
+      for (const pending of this.observations.values())
+        if (pending.lease === value.lease) pending.abort.abort();
+  }
+
+  async execute(owner: WebContents, value: unknown): Promise<BrowserSuccess> {
+    const request = browserExecutionSchema.parse(value);
+    const leaseId = request.lease as DesktopBrowserLeaseId;
+    const lease = this.leases.get(leaseId);
+    if (!lease || lease.owner !== owner || !lease.automation)
+      throw new Error('浏览器标签不属于当前窗口或尚未挂载。');
+    if (this.observations.has(request.id)) throw new Error('浏览器请求正在处理中。');
+    if (request.action.action === 'navigate') browserUrl(request.action.url, this.hostOrigin());
+    const abort = new AbortController();
+    const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(20_000)]);
+    this.observations.set(request.id, { owner, lease: leaseId, abort });
+    try {
+      const result = await lease.automation.execute(request.action, signal);
+      return {
+        status: 'ok',
+        tabId: 'tabId' in request.action ? (request.action.tabId ?? leaseId) : leaseId,
+        data: JSON.stringify(result.data),
+        ...(result.png ? { png: result.png } : {}),
+      };
+    } finally {
+      this.observations.delete(request.id);
+    }
   }
 
   allowedNavigation(value: string): boolean {

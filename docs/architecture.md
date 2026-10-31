@@ -28,7 +28,7 @@ flowchart TB
 
 应用内浏览器复用 Harness `ui-sidebar-browser` 面板。Electron 主进程管理 Guest 租约、工作区内存分区、导航策略与释放；应用 renderer 仅能挂载获准 Guest，外部网页不加载应用 preload、不访问 Node 或 Harness 内部 Host。浏览器基础设施不进入 Rust 业务层，也不注册店铺自动化工具。
 
-框架工具 `browser_open` 从 Agent 执行上下文取得会话，通过认证 Gateway 双向流将一次性打开请求送到该会话的右栏，再用 owner-bound 租约等待主进程确认网页加载。每会话只允许一个在途请求；取消、超时或连接中断后不自动重放。工具成功结果只包含最终 URL 和页面标题，网页读取及交互工具后置。
+框架 `browser_*` 工具从 Agent 执行上下文取得会话，通过认证 Gateway 双向流将一次性请求送到该会话的右栏，再用 owner-bound 租约调用主进程的读取、交互与截图能力。主进程通过 Electron debugger 的进程内 CDP 会话操作同一个 Guest，不开放调试端口；固定脚本仅用于元素检查和表单操作，不接受模型传入脚本。元素引用绑定真实 DOM 节点、frame、页面代次与观察签名，截图坐标绑定原图与当前页面。每会话一个在途请求，接管、取消、超时、切换或断线后不重放。截图使用 Harness 附件服务，Rust 仍只负责项目应用状态。详见 `docs/browser.md`。
 
 默认用户文件工作区属于 CommerceStudio，位于系统文档目录下的 `CommerceStudio/default-workspace`。Electron 传递系统文档路径，Host 在提供渲染入口前通过公开 Workspace Registry 初始化；仓库 cwd 与用户文件目录各自独立。已有路径的变更属于关闭应用后的显式迁移：保持 workspace/session ID，只重定位 registry 与 Session header，不重写历史事件，不重置模型设置与凭据。离线迁移有原件备份、格式校验和中断恢复，详见 `docs/framework.md`。
 

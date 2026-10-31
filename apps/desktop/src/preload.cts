@@ -10,6 +10,26 @@ const { contextBridge, ipcRenderer } = electron;
 if (process.isMainFrame) {
   contextBridge.exposeInMainWorld('commerceBrowserNavigation', {
     observe: (request) => ipcRenderer.invoke('commerce:browser:observe', request),
+    execute: (request) => ipcRenderer.invoke('commerce:browser:execute', request),
+    describe: (leases) => ipcRenderer.invoke('commerce:browser:describe', leases),
+    takeover: (lease, paused) => ipcRenderer.invoke('commerce:browser:takeover', { lease, paused }),
+    onTakeover: (listener) => {
+      const receive = (_event: unknown, state: unknown) => {
+        if (
+          state &&
+          typeof state === 'object' &&
+          'lease' in state &&
+          typeof state.lease === 'string' &&
+          'paused' in state &&
+          typeof state.paused === 'boolean'
+        )
+          listener({ lease: state.lease, paused: state.paused });
+      };
+      ipcRenderer.on('commerce:browser:takeover-changed', receive);
+      return () => {
+        ipcRenderer.removeListener('commerce:browser:takeover-changed', receive);
+      };
+    },
     cancel: (id) => ipcRenderer.invoke('commerce:browser:cancel-observation', id),
   } satisfies BrowserObservationBridge);
   const listeners = new Map<DesktopBrowserLeaseId, Set<(url: string) => void>>();

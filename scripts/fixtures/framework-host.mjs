@@ -1,5 +1,6 @@
 // Isolated real-Harness test host. The application entry has no test IPC handlers.
 import { startHarness } from '../../apps/commerce/dist/runtime.js';
+import { browserToolNames } from '../../apps/commerce/dist/browser-tools.js';
 
 try {
   const runtime = await startHarness(['--no-open', '--port', process.env.FRAMEWORK_TEST_PORT]);
@@ -72,7 +73,7 @@ try {
     businessToolsRegistered: ['commerce_create_mock_listing_task', 'commerce_get_task'].some(
       (name) => Boolean(ctx.get('tools').get(name)),
     ),
-    browserToolRegistered: Boolean(ctx.get('tools').get('browser_open')),
+    browserToolRegistered: browserToolNames.every((name) => Boolean(ctx.get('tools').get(name))),
     accountModelDisabled: !ctx
       .get('settings')
       .describe({ redactSecrets: true })

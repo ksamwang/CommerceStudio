@@ -7,6 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { app, dialog, nativeImage, nativeTheme, shell } from 'electron';
 import { checkBrowser } from './browser-smoke.mjs';
 import { checkBrowserTool } from './browser-tool-smoke.mjs';
+import { checkBrowserAutomation } from './browser-automation-smoke.mjs';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 
 // Swap only the private Host entry inside this fixture; production has no test endpoint.
@@ -234,6 +235,10 @@ void import('../../apps/desktop/dist/main.js')
       waitFor,
       screenshot,
     });
+    const automationChecks = await checkBrowserAutomation(window, requestBrowserTool, {
+      waitFor,
+      screenshot,
+    });
     await evaluate(
       '[...document.querySelectorAll("nav button")].find(b=>b.getAttribute("aria-label")==="工作台" || b.textContent.includes("工作台"))?.click()',
     );
@@ -269,6 +274,7 @@ void import('../../apps/desktop/dist/main.js')
       apiKeyEditor: true,
       ...browserChecks,
       ...agentBrowserChecks,
+      ...automationChecks,
       modelCalls: 0,
     };
     window.close();

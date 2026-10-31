@@ -7,6 +7,33 @@
     14px/1.6 system-ui,
     sans-serif;
 }
+.commerce-browser-control button {
+  display: block;
+  width: 100%;
+  padding: 8px 12px;
+  text-align: left;
+  font: inherit;
+  color: var(--dsw-alias-label-primary, #20252c);
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+.commerce-browser-control button:hover,
+.commerce-browser-control button:focus-visible {
+  background: var(--dsw-alias-bg-layer-1, #eef1f6);
+}
+.commerce-browser-control button:disabled {
+  opacity: 0.5;
+  cursor: wait;
+}
+.commerce-browser-control [role='alert'] {
+  display: block;
+  max-width: 280px;
+  padding: 4px 12px;
+  color: var(--dsw-alias-label-secondary, #707a86);
+  font-size: 12px;
+}
 .commerce-toolbar {
   height: 60px;
   display: flex;

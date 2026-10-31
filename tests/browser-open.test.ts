@@ -4,6 +4,7 @@ import type { WebContents } from 'electron';
 import { BrowserBroker } from '../apps/commerce/src/browser-broker.js';
 import {
   browserUrl,
+  browserActionSchema,
   type BrowserCommand,
   type BrowserReply,
 } from '../apps/commerce/src/browser-protocol.js';
@@ -147,6 +148,51 @@ test('browser addresses reject credentials, non-web schemes and application Host
   ])
     expect(() => browserUrl(value, host)).toThrow();
   expect(browserUrl('http://127.0.0.1:23456/test', host)).toBe('http://127.0.0.1:23456/test');
+});
+
+test('browser operations accept only bounded capabilities, never arbitrary scripts or transports', () => {
+  for (const action of [
+    { action: 'evaluate', code: 'process.exit()' },
+    { action: 'fill', tabId: 'a', ref: 'b', text: 'x', script: 'alert(1)' },
+    { action: 'read', limit: 100000 },
+    { action: 'wait', tabId: 'a', text: 'x', timeoutMs: 60000 },
+    { action: 'pointer', tabId: 'a', screenshotId: 'b', kind: 'click', x: -1, y: 0 },
+  ])
+    expect(browserActionSchema.safeParse(action).success).toBe(false);
+  expect(browserActionSchema.parse({ action: 'read' })).toEqual({
+    action: 'read',
+    offset: 0,
+    limit: 200,
+  });
+});
+
+test('browser actions use the same session-bound broker, matched results and cancellation', async () => {
+  const broker = new BrowserBroker();
+  const channel = await connection(broker);
+  try {
+    const result = broker.execute(
+      'session-a',
+      browserActionSchema.parse({ action: 'read' }),
+      new AbortController().signal,
+    );
+    const command = (await channel.next()).value!;
+    if (command.kind !== 'execute') throw new Error('Missing action command');
+    expect(command.action.action).toBe('read');
+    channel.input.push({
+      id: command.id,
+      result: { status: 'ok', tabId: 'tab-a', data: '{"elements":[]}' },
+    });
+    await expect(result).resolves.toMatchObject({ status: 'ok', tabId: 'tab-a' });
+    const abort = new AbortController();
+    const cancelled = expect(
+      broker.execute('session-a', { action: 'click', tabId: 'tab-a', ref: 'ref-a' }, abort.signal),
+    ).rejects.toThrow('取消');
+    abort.abort();
+    await cancelled;
+    expect((await channel.next()).value?.kind).toBe('cancel');
+  } finally {
+    await channel.close();
+  }
 });
 
 function navigationFixture() {

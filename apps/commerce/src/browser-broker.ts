@@ -1,10 +1,17 @@
 import { randomUUID } from 'node:crypto';
-import type { BrowserCommand, BrowserLoaded, BrowserReply } from './browser-protocol.js';
+import type {
+  BrowserAction,
+  BrowserCommand,
+  BrowserLoaded,
+  BrowserReply,
+  BrowserSuccess,
+} from './browser-protocol.js';
+type Success = BrowserLoaded | BrowserSuccess;
 
 interface Endpoint {
   readonly queue: BrowserCommand[];
   wake(): void;
-  pending?: { id: string; resolve(result: BrowserLoaded): void; reject(error: Error): void };
+  pending?: { id: string; resolve(result: Success): void; reject(error: Error): void };
 }
 
 /** Process-local, session-bound UI requests. Nothing is replayed after a renderer reconnect. */
@@ -39,8 +46,8 @@ export class BrowserBroker {
         for await (const reply of replies) {
           const pending = endpoint.pending;
           if (!pending || reply.id !== pending.id) continue;
-          if (reply.result.status === 'loaded') pending.resolve(reply.result);
-          else pending.reject(new Error(reply.result.message));
+          if (reply.result.status === 'failed') pending.reject(new Error(reply.result.message));
+          else pending.resolve(reply.result);
         }
       } finally {
         stop();
@@ -68,6 +75,26 @@ export class BrowserBroker {
   }
 
   async open(sessionId: string, url: string, signal: AbortSignal): Promise<BrowserLoaded> {
+    const result = await this.send(sessionId, { kind: 'open', url }, signal);
+    if (result.status !== 'loaded') throw new Error('浏览器返回了不匹配的结果。');
+    return result;
+  }
+
+  async execute(
+    sessionId: string,
+    action: BrowserAction,
+    signal: AbortSignal,
+  ): Promise<BrowserSuccess> {
+    const result = await this.send(sessionId, { kind: 'execute', action }, signal);
+    if (result.status !== 'ok') throw new Error('浏览器返回了不匹配的结果。');
+    return result;
+  }
+
+  private async send(
+    sessionId: string,
+    payload: { kind: 'open'; url: string } | { kind: 'execute'; action: BrowserAction },
+    signal: AbortSignal,
+  ): Promise<Success> {
     signal.throwIfAborted();
     const endpoint = this.endpoints.get(sessionId);
     if (!endpoint)
@@ -75,13 +102,15 @@ export class BrowserBroker {
     if (endpoint.pending) throw new Error('当前会话已有打开浏览器的操作正在进行。');
     const id = randomUUID();
     const removeQueuedOpen = () => {
-      const queued = endpoint.queue.findIndex((item) => item.kind === 'open' && item.id === id);
+      const queued = endpoint.queue.findIndex(
+        (item) => (item.kind === 'open' || item.kind === 'execute') && item.id === id,
+      );
       if (queued !== -1) endpoint.queue.splice(queued, 1);
     };
     let cancel!: () => void;
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      return await new Promise<BrowserLoaded>((resolve, reject) => {
+      return await new Promise<Success>((resolve, reject) => {
         endpoint.pending = { id, resolve, reject };
         cancel = () => {
           removeQueuedOpen();
@@ -96,7 +125,7 @@ export class BrowserBroker {
           endpoint.wake();
           reject(new Error('等待浏览器打开结果超时，无法确认页面已加载；请勿自动重试。'));
         }, this.timeoutMs);
-        endpoint.queue.push({ kind: 'open', id, sessionId, url });
+        endpoint.queue.push({ ...payload, id, sessionId });
         endpoint.wake();
         if (signal.aborted) cancel();
       });

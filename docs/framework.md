@@ -78,7 +78,9 @@ node scripts/migrate-workspace.mjs "E:\AIDEV\CommerceStudio\.harness" --restore
 
 客户端按 Harness 标签标识取得 main 颁发的 Guest 租约，经窄 preload 方法 `commerceBrowserNavigation.observe/cancel` 等待主进程的 Chromium 导航事件。仅在 `did-finish-load` 后返回最终地址和标题；提交地址、空白页、HTTP 错误或网络错误均不构成成功。主进程验证窗口与租约所有权。切离会话、取消、超时、关闭标签或断线会终止等待，重连不重放请求。Host、客户端和主进程分别限制等待时间为 25、22、20 秒。
 
-网页正文没有进入模型上下文，读取、点击、填表和店铺自动化仍属后续工作。主进程策略与上游浏览器桥适配自上游固定提交，许可证见 `THIRD_PARTY_NOTICES.md`。
+`browser_read` 经主进程读取 Chromium 可访问性树，返回页面文本、控件和临时元素引用；同源/跨域 iframe 与 Shadow DOM 复用实际页面，不创建隐藏浏览器。交互工具通过同一会话流调用主进程内 CDP，支持点击、填写、选择、按键、滚动、悬停、拖拽、等待文字、导航、历史与标签管理。`browser_screenshot` 返回 Harness 持久附件；`browser_pointer` 只接受该截图的 ID 与坐标，执行前校验页面画面，Host 处理附件缩放后的坐标映射。renderer 不获得任意 CDP 或 JavaScript 执行入口。
+
+页面数据按不可信网页内容提供给模型，密码框值在结构化读取中脱敏。导航、用户输入与节点替换会使旧引用失效。右键标签菜单可暂停/恢复 Agent，暂停会中断在途操作；操作期间的手动按键/点击也会中断并接管。输入事件发送前核对应用当前 DOM 焦点确实是该租约的 webview，防止文本落到会话输入框。点击派发只代表输入已发出，工具同时返回新页面状态供判断，不能直接推断上架、付款等业务成功。详细协议和边界见 [浏览器操作](browser.md)。店铺自动化业务与持久店铺身份后置。主进程基础策略与上游浏览器桥适配自上游固定提交，许可证见 `THIRD_PARTY_NOTICES.md`。
 
 ## 框架验收
 
@@ -94,6 +96,8 @@ node scripts/migrate-workspace.mjs "E:\AIDEV\CommerceStudio\.harness" --restore
 8. 全新默认工作区使用 CommerceStudio 目录；旧工作区迁移后保留 ID、历史事件与模型设置，原会话可以恢复，重复迁移不会重写数据。
 
 `pnpm check:desktop` 启动真实 Electron 和 Harness，验证工作台渲染、Rust 状态、双向会话导航、隔离设置、文件选择结果与取消、非法选择 ID 拒绝、上游工作区选择桥和关闭窗口后的进程退出。它同时验证无登录/欢迎弹窗、独立设置与 API Key 编辑入口、自有品牌、侧栏折叠和深色主题。浏览器使用带 `X-Frame-Options: DENY` 的本地测试页面验证真实 Chromium、导航、多标签、保活、Guest 隔离和未授权挂载拒绝，无需访问外部站点。测试专用 Host 私有 IPC 调用真实 `tools.execute`，验证 `browser_open` 到 Gateway、会话右栏和 native 加载确认的完整链路，包括重定向、非法地址、HTTP 错误、切离会话和重连后不重放。生产 Host 不注册测试执行入口。检查不调用模型，只在 fixture 替换系统对话框返回值和系统打开动作，不实际打开用户文件。Windows 另行实测了原生目录对话框弹出与取消。
+
+同一个桌面检查还执行完整浏览器交互回归：表单输入并核对值、提交后等待结果、复选框、选项、按键、悬停、HTML 拖拽、同源与跨域 iframe 内输入和点击、Shadow DOM、截图持久附件、画布坐标点击、分页读取与跨页等待、旧引用拒绝、手动接管中断在途操作、恢复、历史导航与标签切换关闭。全程不调用真实模型，不提交外部网站表单。
 
 这不代表模型供应商连接或真实模型生成已验证。真实模型验证在用户通过设置页配置自己的提供商后进行。
 

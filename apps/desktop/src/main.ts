@@ -152,6 +152,9 @@ function registerDesktopIpc(browser: DesktopBrowserGuests) {
   );
   handle('commerce:browser:release', (lease) => browser.release(window!.webContents, lease));
   handle('commerce:browser:observe', (request) => browser.observe(window!.webContents, request));
+  handle('commerce:browser:execute', (request) => browser.execute(window!.webContents, request));
+  handle('commerce:browser:describe', (leases) => browser.describe(window!.webContents, leases));
+  handle('commerce:browser:takeover', (request) => browser.takeover(window!.webContents, request));
   handle('commerce:browser:cancel-observation', (id) =>
     browser.cancelObservation(window!.webContents, id),
   );

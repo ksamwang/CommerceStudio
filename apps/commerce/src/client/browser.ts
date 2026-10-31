@@ -7,6 +7,7 @@ import {
   type BrowserReply,
   type BrowserObservationBridge,
 } from '../browser-protocol.js';
+import { mountBrowserControls } from './browser-controls.js';
 
 declare global {
   interface Window {
@@ -49,6 +50,40 @@ export function mountBrowserCommands(ctx: Context): void {
   if (!bridge) throw new Error('浏览器控制需要 CommerceStudio 桌面宿主。');
   let disposeCurrent = () => {};
   let disposed = false;
+  const paused = new Set<string>();
+  const listeners = new Set<() => void>();
+  const viewFor = (tabId: string) =>
+    document.querySelector(`[data-sidebar-right-tab="${CSS.escape(tabId)}"] webview`);
+  ctx.effect(() =>
+    bridge.onTakeover((state) => {
+      const session = ctx.sidebarRight.mounted.getSnapshot();
+      if (!session) return;
+      const tab = ctx.sidebarRight
+        .tabsIn(session)
+        .find((tab) => viewFor(tab.id)?.getAttribute('name') === state.lease);
+      if (!tab) return;
+      if (state.paused) paused.add(tab.id);
+      else paused.delete(tab.id);
+      for (const listener of listeners) listener();
+    }),
+  );
+  mountBrowserControls(ctx, {
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    paused: (id) => paused.has(id),
+    async takeover(id, value) {
+      const lease = viewFor(id)?.getAttribute('name');
+      if (!lease) throw new Error('浏览器尚未加载。');
+      await bridge.takeover(lease, value);
+      if (value) paused.add(id);
+      else paused.delete(id);
+      for (const listener of listeners) listener();
+    },
+  });
   const update = () => {
     disposeCurrent();
     const sessionId = ctx.sidebarRight.mounted.getSnapshot();
@@ -66,7 +101,7 @@ export function mountBrowserCommands(ctx: Context): void {
       active.clear();
     };
     const open = async (
-      command: Extract<BrowserCommand, { kind: 'open' }>,
+      command: Extract<BrowserCommand, { kind: 'open' | 'execute' }>,
       reply: (item: BrowserReply) => void,
       connection: AbortSignal,
     ) => {
@@ -85,6 +120,108 @@ export function mountBrowserCommands(ctx: Context): void {
       try {
         if (command.sessionId !== sessionId || ctx.sidebarRight.mounted.getSnapshot() !== sessionId)
           throw new Error('发起指令的会话已切换。');
+        if (command.kind === 'execute') {
+          const action = command.action;
+          const tabs = ctx.sidebarRight.tabsIn(sessionId).filter((tab) => tab.kind === 'browser');
+          if (action.action === 'tabs') {
+            const metadata = tabs.map((tab) => ({
+              tab,
+              lease: viewFor(tab.id)?.getAttribute('name'),
+            }));
+            const states = await bridge.describe(
+              metadata.flatMap((item) => (item.lease ? [item.lease] : [])),
+            );
+            signal.throwIfAborted();
+            reply({
+              id: command.id,
+              result: {
+                status: 'ok',
+                tabId: ctx.sidebarRight.active()?.id ?? 'none',
+                data: JSON.stringify({
+                  tabs: metadata.map(({ tab, lease }) => ({
+                    tabId: tab.id,
+                    active: ctx.sidebarRight.active()?.id === tab.id,
+                    paused: paused.has(tab.id),
+                    ...states.find((state) => state.lease === lease),
+                    lease: undefined,
+                  })),
+                }),
+              },
+            });
+            return;
+          }
+          const tabId = action.tabId ?? ctx.sidebarRight.active()?.id;
+          const tab = tabs.find((tab) => tab.id === tabId);
+          if (!tab)
+            throw new Error('找不到该会话的浏览器标签，请先 browser_tabs 或 browser_open。');
+          if (action.action === 'focus') {
+            ctx.sidebarRight.focus(tab.id);
+            if (!ctx.sidebarRight.isExpanded()) ctx.sidebarRight.toggleExpanded();
+            if (ctx.sidebarRight.active()?.id !== tab.id) throw new Error('标签未能切换。');
+            reply({
+              id: command.id,
+              result: {
+                status: 'ok',
+                tabId: tab.id,
+                data: JSON.stringify({ focused: ctx.sidebarRight.active()?.id === tab.id }),
+              },
+            });
+            return;
+          }
+          if (paused.has(tab.id))
+            throw new Error('用户已接管该浏览器，请等待用户通过标签菜单恢复 Agent 操作。');
+          if (ctx.sidebarRight.active()?.id !== tab.id)
+            throw new Error('目标不是当前标签，请先 browser_focus。');
+          if (!ctx.sidebarRight.isExpanded()) ctx.sidebarRight.toggleExpanded();
+          if (action.action === 'close') {
+            ctx.sidebarRight.close(tab.id);
+            while (ctx.sidebarRight.tabsIn(sessionId).some((item) => item.id === tab.id)) {
+              signal.throwIfAborted();
+              await new Promise((resolve) => setTimeout(resolve, 50));
+            }
+            paused.delete(tab.id);
+            reply({
+              id: command.id,
+              result: {
+                status: 'ok',
+                tabId: tab.id,
+                data: JSON.stringify({
+                  closed: !ctx.sidebarRight.tabsIn(sessionId).some((item) => item.id === tab.id),
+                }),
+              },
+            });
+            return;
+          }
+          const lease = await newBrowserLease(tab.id, signal);
+          (viewFor(tab.id) as HTMLElement | null)?.focus();
+          const guard = new MutationObserver(() => {
+            if (
+              ctx.sidebarRight.mounted.getSnapshot() !== sessionId ||
+              ctx.sidebarRight.active()?.id !== tab.id ||
+              !ctx.sidebarRight.isExpanded()
+            )
+              controller.abort();
+          });
+          guard.observe(document.body, { childList: true, subtree: true, attributes: true });
+          try {
+            const result = await bridge.execute({
+              id: command.id,
+              lease,
+              action: { ...action, tabId: tab.id },
+            });
+            signal.throwIfAborted();
+            if (
+              ctx.sidebarRight.mounted.getSnapshot() !== sessionId ||
+              ctx.sidebarRight.active()?.id !== tab.id ||
+              !ctx.sidebarRight.isExpanded()
+            )
+              throw new Error('用户切换了会话或标签，操作结果无法确认。');
+            reply({ id: command.id, result: { ...result, tabId: tab.id } });
+          } finally {
+            guard.disconnect();
+          }
+          return;
+        }
         const url = browserUrl(command.url, window.location.origin);
         ctx.sidebarRight.openTab('browser', { params: { url }, revealIfOpened: false });
         const tab = ctx.sidebarRight.active();
@@ -123,7 +260,7 @@ export function mountBrowserCommands(ctx: Context): void {
           const current = stream;
           for await (const command of current) {
             if (lifetime.signal.aborted) break;
-            if (command.kind === 'open')
+            if (command.kind === 'open' || command.kind === 'execute')
               void open(
                 command,
                 (item) => {

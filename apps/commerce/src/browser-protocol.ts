@@ -17,6 +17,88 @@ export function browserUrl(value: string, applicationOrigin?: string): string {
 }
 
 const identity = z.string().min(1).max(200);
+const tab = { tabId: identity.optional() };
+const target = { tabId: identity, ref: identity };
+export const browserActionSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('tabs') }).strict(),
+  z
+    .object({
+      action: z.literal('read'),
+      ...tab,
+      offset: z.number().int().min(0).max(100000).default(0),
+      limit: z.number().int().min(1).max(450).default(200),
+    })
+    .strict(),
+  z.object({ action: z.literal('screenshot'), ...tab }).strict(),
+  z.object({ action: z.literal('focus'), tabId: identity }).strict(),
+  z.object({ action: z.literal('close'), tabId: identity }).strict(),
+  z.object({ action: z.literal('navigate'), tabId: identity, url: z.string().max(4096) }).strict(),
+  z
+    .object({
+      action: z.literal('history'),
+      tabId: identity,
+      direction: z.enum(['back', 'forward', 'reload']),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal('click'),
+      ...target,
+      button: z.enum(['left', 'right']).optional(),
+      count: z.number().int().min(1).max(2).optional(),
+    })
+    .strict(),
+  z.object({ action: z.literal('hover'), ...target }).strict(),
+  z.object({ action: z.literal('fill'), ...target, text: z.string().max(20000) }).strict(),
+  z
+    .object({
+      action: z.literal('select'),
+      ...target,
+      values: z.array(z.string().max(1000)).min(1).max(100),
+    })
+    .strict(),
+  z.object({ action: z.literal('press'), ...target, key: z.string().min(1).max(80) }).strict(),
+  z
+    .object({
+      action: z.literal('scroll'),
+      tabId: identity,
+      ref: identity.optional(),
+      x: z.number().int().min(-10000).max(10000).default(0),
+      y: z.number().int().min(-10000).max(10000),
+    })
+    .strict(),
+  z.object({ action: z.literal('drag'), ...target, toRef: identity }).strict(),
+  z
+    .object({
+      action: z.literal('pointer'),
+      tabId: identity,
+      screenshotId: identity,
+      kind: z.enum(['click', 'hover', 'drag']),
+      x: z.number().min(0).max(20000),
+      y: z.number().min(0).max(20000),
+      toX: z.number().min(0).max(20000).optional(),
+      toY: z.number().min(0).max(20000).optional(),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal('wait'),
+      tabId: identity,
+      text: z.string().min(1).max(1000),
+      timeoutMs: z.number().int().min(100).max(15000).default(10000),
+    })
+    .strict(),
+]);
+export type BrowserAction = z.infer<typeof browserActionSchema>;
+export const browserSuccessSchema = z
+  .object({
+    status: z.literal('ok'),
+    tabId: identity,
+    data: z.string().max(150000),
+    png: z.string().max(8000000).optional(),
+  })
+  .strict();
+export type BrowserSuccess = z.infer<typeof browserSuccessSchema>;
 export const browserCommandSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('ready') }).strict(),
   z
@@ -28,11 +110,20 @@ export const browserCommandSchema = z.discriminatedUnion('kind', [
     })
     .strict(),
   z.object({ kind: z.literal('cancel'), id: identity }).strict(),
+  z
+    .object({
+      kind: z.literal('execute'),
+      id: identity,
+      sessionId: identity,
+      action: browserActionSchema,
+    })
+    .strict(),
 ]);
 export const browserReplySchema = z
   .object({
     id: identity,
     result: z.discriminatedUnion('status', [
+      browserSuccessSchema,
       z
         .object({
           status: z.literal('loaded'),
@@ -53,4 +144,13 @@ export const browserObservationSchema = z
 export interface BrowserObservationBridge {
   observe(request: z.infer<typeof browserObservationSchema>): Promise<BrowserLoaded>;
   cancel(id: string): Promise<void>;
+  execute(request: { id: string; lease: string; action: BrowserAction }): Promise<BrowserSuccess>;
+  takeover(lease: string, paused: boolean): Promise<void>;
+  describe(
+    leases: string[],
+  ): Promise<{ lease: string; url: string; title: string; paused: boolean }[]>;
+  onTakeover(listener: (state: { lease: string; paused: boolean }) => void): () => void;
 }
+export const browserExecutionSchema = z
+  .object({ id: identity, lease: identity, action: browserActionSchema })
+  .strict();

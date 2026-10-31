@@ -4,18 +4,20 @@ import { defineTool } from '@deepseek-ai/dsh-tools';
 import type {} from '@deepseek-ai/dsh-host-webserver';
 import { BrowserBroker } from './browser-broker.js';
 import { browserUrl, type BrowserCommand, type BrowserReply } from './browser-protocol.js';
+import { registerBrowserTools } from './browser-tools.js';
 
 export class BrowserController extends TypertRemoteService {
   private readonly broker = new BrowserBroker();
   constructor(ctx: Context) {
     super(ctx, 'commerceBrowser');
     const controller = this;
+    registerBrowserTools(ctx, this.broker);
     ctx.effect(() =>
       ctx.tools.register(
         defineTool({
           name: 'browser_open',
           description:
-            'Open a URL in the right-hand embedded browser of this CommerceStudio conversation. Use this directly when the user asks to open a website in the app. Expands the panel and waits for native page loading. Does not read, summarize, click or fill the website. Never use shell commands or source-code searches for this action. Failure or cancellation must not be reported as success or automatically retried.',
+            'Open a URL in a new right-hand browser tab in this CommerceStudio conversation. Use this directly when asked to open a website. Waits for actual page loading. Use browser_tabs and browser_read to inspect the opened page, then browser_click/fill/select/press/scroll for interactions. Never use shell commands, external HTTP fetching or source-code searches for browser actions. Failure or cancellation must not be reported as success or automatically retried.',
           parameters: {
             url: {
               type: 'string',

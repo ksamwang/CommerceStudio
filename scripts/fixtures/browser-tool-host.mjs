@@ -1,5 +1,6 @@
 // Test-only private IPC. The production Host has no tool-execution test handler.
 import { runDesktopHost } from '../../apps/commerce/dist/desktop-host.js';
+import { browserToolNames } from '../../apps/commerce/dist/browser-tools.js';
 
 void runDesktopHost(({ ctx }) => {
   process.on('message', async (request) => {
@@ -12,12 +13,15 @@ void runDesktopHost(({ ctx }) => {
           id,
           result: {
             toolRegistered: Boolean(ctx.get('tools').get('browser_open')),
+            allToolsRegistered: browserToolNames.every((name) =>
+              Boolean(ctx.get('tools').get(name)),
+            ),
             connected: ctx.get('commerceBrowser').connectedSessions,
           },
         });
         return;
       }
-      if (action !== 'open') throw new Error('Unknown browser test action.');
+      if (!['open', 'tool'].includes(action)) throw new Error('Unknown browser test action.');
       const sessionId = request.sessionId;
       let handle;
       let agent = ctx.get('agents').get(sessionId);
@@ -33,8 +37,8 @@ void runDesktopHost(({ ctx }) => {
       try {
         const toolResult = await ctx.get('tools').execute({
           callId: `browser-smoke-${id}`,
-          name: 'browser_open',
-          arguments: { url: request.url },
+          name: action === 'open' ? 'browser_open' : request.name,
+          arguments: action === 'open' ? { url: request.url } : request.args,
           agent,
           signal: abort.signal,
         });
