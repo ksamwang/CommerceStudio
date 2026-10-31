@@ -31,6 +31,8 @@ CommerceStudio 的浏览器工具操作会话右侧真实可见的 Chromium 标�
 
 通信链路为：Harness 工具 → 认证 Gateway 会话流 → preload 结构化命令 → Electron 本地命名管道 → Rust Native Messaging Host → MV3 service worker → Chrome debugger。Rust Host 只转发长度前缀帧，不承载业务或模型逻辑。大消息分块传输；超时/取消/断开会终止等待，迟到响应不能匹配新请求。Windows 安装使用当前用户的 Chrome/Edge NativeMessagingHosts 注册；测试完成后恢复先前注册。
 
+Windows 默认安装目录为 `%USERPROFILE%\.commercestudio\browser-native`。从 MSIX 应用运行脚本时，AppData 可能被文件系统重定向；安装脚本不能将只有该应用能读取的私有路径注册给外部浏览器。`pnpm browser:doctor` 检查注册和真实 Native Messaging 握手，测试连接使用独立身份并在完成后关闭，不操作页面或重放任务。弹窗的“首次安装与连接”包含自检命令、当前扩展 ID 和原始错误。
+
 | 工具                                                            | 行为                                                                                         |
 | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
 | `browser_open(url)`                                             | 新建标签、展开右栏，等待真实加载完成                                                         |

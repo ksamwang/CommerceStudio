@@ -1,3 +1,5 @@
+import { connectionError } from './connection-error.js';
+
 let state;
 async function refresh(message = { type: 'status' }) {
   state = await chrome.runtime.sendMessage(message);
@@ -9,7 +11,9 @@ async function refresh(message = { type: 'status' }) {
   if (document.activeElement.id !== 'name')
     document.querySelector('#name').value = state.profile?.name ?? '';
   document.querySelector('#extension').textContent = state.extensionId ?? chrome.runtime.id;
-  document.querySelector('#error').textContent = state.error ?? '';
+  document.querySelector('#connect').disabled = state.connected || state.connecting;
+  document.querySelector('#error').textContent = connectionError(state.error);
+  document.querySelector('#error-detail').textContent = state.error ?? '';
   document.querySelector('#pause').textContent = state.paused ? '恢复当前标签' : '暂停当前标签';
 }
 document.querySelector('#connect').onclick = () => void refresh({ type: 'connect' });

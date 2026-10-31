@@ -47,6 +47,10 @@ pnpm check:desktop                   # 真实 Electron、工作台、原生文�
 
 扩展 ID 固定为 `jidknocfgcnjiijfkobjagooccfgepik`。工具选中外部浏览器后，新建、读取和操作均在该浏览器执行；`browser_use('embedded')` 返回内置浏览器。扩展弹窗可以暂停/恢复当前标签。断线后旧选择与引用失效，重新连接必须重新选择，不自动重放未确认的操作。
 
+Windows 通信组件安装在 `%USERPROFILE%\.commercestudio\browser-native`，不依赖项目目录。此位置避免从 MSIX 桌面应用运行安装脚本时，AppData 被重定向到私有目录，导致外部 Chrome 无法读取组件。已有安装直接重新运行 `pnpm browser:install` 更新注册即可。
+
+连接失败时运行 `pnpm browser:doctor`（Edge 使用 `pnpm browser:doctor --edge`）。它检查当前用户的 32/64 位注册、清单、扩展 ID 和可执行文件，并启动通信组件验证桌面应用握手；仅检查安装可加 `--registration-only`。自检不代替实际浏览器连接验证，扩展弹窗保留原始错误并显示处理方法。
+
 `pnpm browser:uninstall` 移除本机通信注册；扩展本身在浏览器扩展页移除。当前提供源码扩展和本机安装脚本，尚未发布扩展商店或独立桌面安装包。Chrome 内部页、扩展页等受浏览器限制的页面不保证可操作。外部下载使用浏览器配置的目录，下载列表属于该浏览器配置文件；详细差异见 [浏览器操作](docs/browser.md)。
 
 `pnpm check:extension` 使用独立 Chromium 配置文件、真实 Rust 通信组件和真实 Harness 工具验证链路，不读取个人 Chrome 配置。可通过 `COMMERCE_CHROME_BIN` 指定支持加载本地扩展的 Chromium / Chrome for Testing。

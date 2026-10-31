@@ -13,6 +13,7 @@
     "build:core": "cargo build -p commerce-rpc -p commerce-browser-native",
     "browser:install": "cargo build -p commerce-browser-native && node scripts/install-browser-native.mjs",
     "browser:uninstall": "node scripts/install-browser-native.mjs --uninstall",
+    "browser:doctor": "node scripts/doctor-browser-native.mjs",
     "check:extension": "node scripts/check-extension.mjs",
     "contracts:generate": "node scripts/generate-contracts.mjs",
     "contracts:check": "node scripts/generate-contracts.mjs --check",

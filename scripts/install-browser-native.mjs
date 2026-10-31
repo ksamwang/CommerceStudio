@@ -7,6 +7,13 @@ import { fileURLToPath } from 'node:url';
 
 export const hostName = 'org.commercestudio.browser';
 export const root = fileURLToPath(new URL('../', import.meta.url));
+export function nativeDirectory(platform = process.platform, home = homedir()) {
+  // MSIX hosts can redirect AppData writes into their private LocalCache. Chrome
+  // runs outside that package and cannot read those manifest/executable paths.
+  return platform === 'win32'
+    ? join(home, '.commercestudio', 'browser-native')
+    : join(home, '.local/share/CommerceStudio/browser-native');
+}
 export async function extensionId() {
   const manifest = JSON.parse(
     await readFile(join(root, 'extensions/chrome/manifest.json'), 'utf8'),
@@ -22,10 +29,7 @@ export async function installNative({
   browsers = ['chrome', 'edge'],
   uninstall = false,
 } = {}) {
-  directory ??=
-    process.platform === 'win32'
-      ? join(process.env.LOCALAPPDATA, 'CommerceStudio', 'browser-native')
-      : join(homedir(), '.local/share/CommerceStudio/browser-native');
+  directory ??= nativeDirectory();
   const id = await extensionId();
   const source = join(
     root,
@@ -123,6 +127,6 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   console.log(
     uninstall
       ? 'Native Messaging 注册已移除。'
-      : `Native Messaging 已安装。\n扩展目录：${join(root, 'extensions/chrome')}\n扩展 ID：${result.id}\nChrome 扩展管理页开启开发者模式，加载此目录，然后在扩展中连接 CommerceStudio。`,
+      : `Native Messaging 已安装。\n通信清单：${result.manifestPath}\n扩展目录：${join(root, 'extensions/chrome')}\n扩展 ID：${result.id}\nChrome 扩展管理页开启开发者模式，加载此目录，然后在扩展中连接 CommerceStudio。\n连接失败时运行 pnpm browser:doctor。`,
   );
 }
