@@ -10,6 +10,7 @@ import { checkBrowser } from './browser-smoke.mjs';
 import { checkBrowserTool } from './browser-tool-smoke.mjs';
 import { checkBrowserAutomation } from './browser-automation-smoke.mjs';
 import { checkBrowserDevtools } from './browser-devtools-smoke.mjs';
+import { checkBrowserRuntime } from './browser-runtime-smoke.mjs';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 
 // Swap only the private Host entry inside this fixture; production has no test endpoint.
@@ -247,6 +248,7 @@ void import('../../apps/desktop/dist/main.js')
         selectedPaths = paths;
       },
     });
+    const runtimeChecks = await checkBrowserRuntime(window, requestBrowserTool);
     await evaluate(
       '[...document.querySelectorAll("nav button")].find(b=>b.getAttribute("aria-label")==="工作台" || b.textContent.includes("工作台"))?.click()',
     );
@@ -285,6 +287,7 @@ void import('../../apps/desktop/dist/main.js')
       ...agentBrowserChecks,
       ...automationChecks,
       ...devtoolsChecks,
+      ...runtimeChecks,
       modelCalls: 0,
     };
     window.close();

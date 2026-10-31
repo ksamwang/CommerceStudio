@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { browserActionSchema } from '../apps/commerce/src/browser-protocol.js';
 import { browserPayload, browserRedact } from '../apps/desktop/src/browser-devtools.js';
+import { BrowserRuntimeResults } from '../apps/desktop/src/browser-runtime.js';
 
 test('DevTools actions keep bounded domain capabilities and reject transport/path injection', () => {
   for (const action of [
@@ -59,4 +60,24 @@ test('redaction covers property descriptors, authorization headers, JSON and for
   expect(browserPayload('https://example.test/?token=credential&sku=123')).not.toContain(
     'credential',
   );
+});
+
+test('raw CDP responses retain complete JSON across pages and expire explicitly', () => {
+  const results = new BrowserRuntimeResults(160000);
+  const value = { result: { value: 'x'.repeat(90000), access_token: 'fixture-raw-value' } };
+  results.set('large', value);
+  const first = results.response('large');
+  expect(first).toHaveProperty('nextOffset', 12000);
+  let json = '',
+    offset = 0;
+  do {
+    const page = results.read('large', offset, 40000);
+    json += page.resultJson;
+    if (page.nextOffset === null) break;
+    offset = page.nextOffset;
+  } while (true);
+  expect(JSON.parse(json)).toEqual(value);
+  results.set('new', { value: 'y'.repeat(90000) });
+  expect(() => results.read('large')).toThrow('过期');
+  expect(() => results.set('oversized', 'z'.repeat(160001))).toThrow('缓冲容量');
 });

@@ -11,6 +11,34 @@ export const browserDevtoolsSchemas = [
   z.object({ action: z.literal('capabilities'), ...tab }).strict(),
   z
     .object({
+      action: z.literal('evaluate'),
+      ...tab,
+      expression: z.string().min(1).max(1000000),
+      awaitPromise: z.boolean().default(true),
+      returnByValue: z.boolean().default(true),
+      userGesture: z.boolean().default(true),
+      contextId: z.number().int().min(1).optional(),
+      sessionId: id.optional(),
+      timeoutMs: z.number().int().min(100).max(15000).default(10000),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal('cdp'),
+      ...tab,
+      op: z.enum(['send', 'events', 'result', 'clear']),
+      method: z.string().min(1).max(200).optional(),
+      paramsJson: z.string().max(1000000).default('{}'),
+      sessionId: id.optional(),
+      resultId: id.optional(),
+      after: z.number().int().min(0).default(0),
+      offset: z.number().int().min(0).max(16000000).default(0),
+      limit: z.number().int().min(1).max(40000).default(12000),
+      timeoutMs: z.number().int().min(100).max(15000).default(10000),
+    })
+    .strict(),
+  z
+    .object({
       action: z.literal('network'),
       ...tab,
       op: z.enum(['start', 'stop', 'list', 'detail', 'clear', 'configure']),
@@ -200,7 +228,10 @@ export const browserDevtoolsSchemas = [
 export type BrowserDevtoolsAction = z.infer<(typeof browserDevtoolsSchemas)[number]>;
 export const browserDevtoolsDescriptions: Record<BrowserDevtoolsAction['action'], string> = {
   capabilities:
-    'Discover supported browser operations, limits and recording status. No model-supplied JavaScript or raw CDP.',
+    'Discover supported browser operations, limits and recording status, including page JavaScript and raw CDP.',
+  evaluate:
+    'Execute JavaScript expression in the visible tab’s main page world (page globals and selectors available), optionally a CDP contextId/sessionId. Awaits promises and returns by value by default; returnByValue=false returns remote objectId for browser_cdp Runtime.getProperties/callFunctionOn/releaseObject. Returns native CDP result/exceptionDetails; inspect exceptions before claiming success. Large results are paged via browser_cdp result. Pending page dialogs return resultId; handle with browser_dialog and then read the result. Timeout/cancellation never replays code; previous side effects may already have happened.',
+  cdp: 'Use raw Chrome DevTools Protocol on this tab’s Electron debugger connection, with no method whitelist. op=send requires method and paramsJson (a JSON object), optional flattened sessionId. Returns unmodified CDP result or protocol error; large/pending responses have resultId. op=events reads buffered raw events after a sequence cursor, optional method substring/sessionId filters; limit is event count (max100). nextAfter continues, droppedEvents reports loss. op=result requires resultId and reads full response/event JSON by character offset/limit. op=clear clears events. Use actual target/session/context/object/node IDs from CDP observations. Commands may alter page/debugger state; re-read before UI actions. Interrupted calls are never replayed.',
   network:
     'Record and inspect this tab’s HTTP and WebSocket traffic. start/stop/list/detail/clear/configure; detail requires an observed requestId; body=none/request/response. Configure cacheDisabled or bypassServiceWorker. Captures only while recording; never replays a request. Headers and structured secrets are redacted unless revealValues=true is needed for the user task.',
   console:

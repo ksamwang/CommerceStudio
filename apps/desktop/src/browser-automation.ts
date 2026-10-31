@@ -8,6 +8,7 @@ import {
 } from '@commerce/app/browser-devtools-protocol';
 import { BrowserDevtools } from './browser-devtools.js';
 import { BrowserFiles } from './browser-files.js';
+import { BrowserRuntime } from './browser-runtime.js';
 import type { DownloadItem } from 'electron';
 
 interface Frame {
@@ -50,7 +51,7 @@ interface Reference {
   epoch: number;
 }
 
-// Fixed, repository-owned code only. The model never supplies JavaScript, selectors or CDP methods.
+// Fixed inspection helper for reference-based tools; browser_evaluate separately runs page code.
 function inspectElement(this: Element): ElementInfo | null {
   if (!(this instanceof Element) || !this.isConnected) return null;
   const el = this as HTMLInputElement;
@@ -127,6 +128,7 @@ function inspectElement(this: Element): ElementInfo | null {
 export class BrowserAutomation {
   private readonly devtools: BrowserDevtools;
   private readonly files: BrowserFiles;
+  private readonly runtime: BrowserRuntime;
   private epoch = 0;
   private refs = new Map<string, Reference>();
   private sessions = new Set<string>();
@@ -164,6 +166,11 @@ export class BrowserAutomation {
       () => ['', ...this.sessions],
     );
     this.files = new BrowserFiles(guest);
+    this.runtime = new BrowserRuntime(
+      (method, params, session) => this.send(method, params, session),
+      (method, session) => this.devtools.rawCommandStarted(method, session),
+      (method, result, session) => this.devtools.rawCommandCompleted(method, result, session),
+    );
     const invalidate = () => {
       this.epoch++;
       this.refs.clear();
@@ -196,6 +203,7 @@ export class BrowserAutomation {
     });
     guest.once('destroyed', () => this.takeover(true));
     guest.debugger.on('detach', () => {
+      this.runtime.interrupt();
       this.devtools.interrupt();
       this.devtools.navigation();
       this.initialized = false;
@@ -203,6 +211,7 @@ export class BrowserAutomation {
       invalidate();
     });
     guest.debugger.on('message', (_event, method, params, session) => {
+      this.runtime.event(method, params, session || '', this.paused);
       this.devtools.event(method, params, session || '', this.paused);
       // A download starts a navigation but does not replace the document. Keep
       // its live source IDs until Chromium actually commits a new main frame.
@@ -222,7 +231,10 @@ export class BrowserAutomation {
   }
 
   takeover(paused: boolean): void {
-    if (paused) this.devtools.interrupt();
+    if (paused) {
+      this.runtime.interrupt();
+      this.devtools.interrupt();
+    }
     this.paused = paused;
     this.epoch++;
     this.refs.clear();
@@ -549,8 +561,7 @@ export class BrowserAutomation {
     if (!code)
       throw new Error('不支持的按键。请使用 Enter、Tab、Escape、方向键或 Control+A 等组合。');
     this.check(signal);
-    this.guest.focus();
-    if (!this.guest.isFocused()) throw new Error('浏览器没有获得输入焦点，已拒绝发送按键。');
+    await this.focusInput(signal);
     const args = { key: key === 'Space' ? ' ' : key, windowsVirtualKeyCode: code, modifiers };
     await this.send('Input.dispatchKeyEvent', {
       type: 'keyDown',
@@ -573,6 +584,21 @@ export class BrowserAutomation {
     }
   }
 
+  private async focusInput(signal: AbortSignal) {
+    this.check(signal);
+    if (!(await this.ownsFocus())) throw new Error('用户已移开浏览器焦点，已停止输入。');
+    this.guest.focus();
+    const deadline = Date.now() + 1000;
+    // Native focus acknowledgement crosses processes on Windows. Wait for that
+    // acknowledgement without dispatching input or repeatedly stealing focus.
+    while (!this.guest.isFocused()) {
+      this.check(signal);
+      if (!(await this.ownsFocus()) || Date.now() >= deadline)
+        throw new Error('浏览器没有获得输入焦点，已拒绝输入。');
+      await delay(20, undefined, { signal });
+    }
+  }
+
   async execute(
     action: BrowserAction,
     external: AbortSignal,
@@ -584,13 +610,29 @@ export class BrowserAutomation {
     try {
       await this.initialize();
       this.check(signal);
-      if (this.devtools.pendingDialog && action.action !== 'dialog')
+      if (this.devtools.pendingDialog && !['dialog', 'cdp'].includes(action.action))
         throw new Error('网页有待处理的弹窗，请先 browser_dialog status/accept/dismiss。');
       if (browserDevtoolsSchemas.some((schema) => schema.shape.action.value === action.action)) {
         const task = action as BrowserDevtoolsAction;
         let data: object;
         const check = () => this.check(signal);
-        if (task.action === 'dom') {
+        if (task.action === 'evaluate' || task.action === 'cdp') {
+          const executing = task.action === 'evaluate' || task.op === 'send';
+          if (executing) {
+            this.epoch++;
+            this.refs.clear();
+            this.screenshot = undefined;
+          }
+          try {
+            data = await this.runtime.execute(task, signal, check);
+          } finally {
+            if (executing) {
+              this.epoch++;
+              this.refs.clear();
+              this.screenshot = undefined;
+            }
+          }
+        } else if (task.action === 'dom') {
           if (task.op === 'tree') {
             const { root } = await this.send('DOM.getDocument', {
               depth: task.depth,
@@ -961,8 +1003,7 @@ export class BrowserAutomation {
       } else if ('ref' in action && action.ref) {
         const target = await this.resolve(action.ref);
         this.check(signal);
-        this.guest.focus();
-        if (!this.guest.isFocused()) throw new Error('浏览器没有获得输入焦点，已拒绝输入。');
+        await this.focusInput(signal);
         await this.send('DOM.focus', { backendNodeId: target.ref.backend }, target.ref.session);
         if (action.action === 'fill') {
           if (!target.info.editable) throw new Error('该元素不是可编辑输入框。');

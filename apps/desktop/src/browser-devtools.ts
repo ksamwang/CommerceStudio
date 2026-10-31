@@ -105,6 +105,9 @@ export class BrowserDevtools {
   private profile: Row[] = [];
   private sampling = false;
   private allocations: Row[] = [];
+  private rawDebuggers = new Set<string>();
+  private rawProfilers = new Set<string>();
+  private rawHeapSamplers = new Set<string>();
   private caches = new Map<string, { id: string; origin: string }>();
   private workers = new Map<string, Row>();
   private emulation: Row = {};
@@ -161,6 +164,45 @@ export class BrowserDevtools {
     this.dialog = undefined;
   }
 
+  rawCommandStarted(method: string, session: string) {
+    if (method === 'Debugger.enable') {
+      this.rawDebuggers.add(session);
+      if (!session) this.debugging = true;
+    }
+    if (method === 'Tracing.start') this.tracing = true;
+    if (method === 'Profiler.start') {
+      this.rawProfilers.add(session);
+      if (!session) this.profiling = true;
+    }
+    if (method === 'HeapProfiler.startSampling') {
+      this.rawHeapSamplers.add(session);
+      if (!session) this.sampling = true;
+    }
+  }
+  rawCommandCompleted(method: string, result: Row, session: string) {
+    if (method.startsWith('Debugger.set') && result?.breakpointId)
+      this.breakpoints.set(result.breakpointId, { id: result.breakpointId, session });
+    if (method === 'Debugger.disable') {
+      this.rawDebuggers.delete(session);
+      if (!session) {
+        this.debugging = false;
+        this.breakpoints.clear();
+        this.paused.clear();
+        this.frames.clear();
+        this.sources.clear();
+      }
+    }
+    if (method === 'Tracing.end') this.tracing = false;
+    if (method === 'Profiler.stop') {
+      this.rawProfilers.delete(session);
+      if (!session) this.profiling = false;
+    }
+    if (method === 'HeapProfiler.stopSampling') {
+      this.rawHeapSamplers.delete(session);
+      if (!session) this.sampling = false;
+    }
+  }
+
   interrupt() {
     this.recording = false;
     if (this.dialog) {
@@ -178,21 +220,23 @@ export class BrowserDevtools {
         point.session,
       ).catch(() => {});
     this.breakpoints.clear();
-    if (this.debugging)
-      for (const session of this.sessions())
-        void this.rawSend('Debugger.setSkipAllPauses', { skip: true }, session).catch(() => {});
+    for (const session of new Set([
+      ...(this.debugging ? this.sessions() : []),
+      ...this.rawDebuggers,
+    ]))
+      void this.rawSend('Debugger.setSkipAllPauses', { skip: true }, session).catch(() => {});
     if (this.tracing) {
       this.tracing = false;
       void this.rawSend('Tracing.end').catch(() => {});
     }
-    if (this.profiling) {
-      this.profiling = false;
-      void this.rawSend('Profiler.stop').catch(() => {});
-    }
-    if (this.sampling) {
-      this.sampling = false;
-      void this.rawSend('HeapProfiler.stopSampling').catch(() => {});
-    }
+    for (const session of new Set([...(this.profiling ? [''] : []), ...this.rawProfilers]))
+      void this.rawSend('Profiler.stop', {}, session).catch(() => {});
+    this.profiling = false;
+    this.rawProfilers.clear();
+    for (const session of new Set([...(this.sampling ? [''] : []), ...this.rawHeapSamplers]))
+      void this.rawSend('HeapProfiler.stopSampling', {}, session).catch(() => {});
+    this.sampling = false;
+    this.rawHeapSamplers.clear();
   }
 
   event(method: string, params: Row, session = '', paused = false) {
@@ -434,24 +478,27 @@ export class BrowserDevtools {
           'upload',
           'downloads',
           'javascript_dialogs',
+          'javascript',
+          'raw_cdp',
         ],
         networkRecording: this.recording,
         tracing: this.tracing,
-        cpuProfiling: this.profiling,
-        heapSampling: this.sampling,
+        cpuProfiling: this.profiling || this.rawProfilers.size > 0,
+        heapSampling: this.sampling || this.rawHeapSamplers.size > 0,
         limits: {
           networkRecords: MAX_REQUESTS,
           consoleRecords: MAX_LOGS,
           traceEvents: MAX_TRACE,
           responseBodyBytes: 1000000,
           outputCharacters: 40000,
+          rawProtocolBufferCharacters: 8000000,
+          rawProtocolEvents: 500,
         },
         unsupported: [
-          'arbitrary JavaScript/evaluation',
-          'raw CDP/remote debugging port',
-          'browser extensions',
+          'remote debugging port',
+          'managed browser extension installation',
           'native OS dialogs automation',
-          'complete heap snapshots',
+          'managed heap snapshot export',
         ],
       };
     if (action.action === 'dialog') {

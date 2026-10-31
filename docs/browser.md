@@ -41,11 +41,13 @@ CommerceStudio 的浏览器工具操作会话右侧真实可见的 Chromium 标�
 
 ## DevTools 能力
 
-除上述 17 个交互工具外，注册以下 15 个按类别组织的工具；LLM 可以先调用 `browser_capabilities(tabId)` 查询实际支持范围、录制状态和数据限制。这些工具都走原有认证流和同一个可见 Guest，不创建独立调试浏览器。
+除上述 17 个交互工具外，注册以下 17 个按类别组织的工具；LLM 可以先调用 `browser_capabilities(tabId)` 查询实际支持范围、录制状态和数据限制。这些工具都走原有认证流和同一个可见 Guest，不创建独立调试浏览器。
 
 | 工具                   | 操作                                                                                                                                        |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
 | `browser_capabilities` | 查询支持的类别、录制状态、限制与未开放能力                                                                                                  |
+| `browser_evaluate`     | 执行任意页面 JavaScript，默认主页面 world、等待 Promise、按值返回；支持 contextId/sessionId、远程对象及超时                                 |
+| `browser_cdp`          | `send/events/result/clear`；原始 CDP 方法与 JSON 参数、flattened session、原始事件游标和结果分页，无方法白名单                              |
 | `browser_network`      | `start/stop/list/detail/clear/configure`；HTTP 请求、状态、耗时、请求与响应头、文本请求/响应体、WebSocket 帧；禁用缓存、绕过 Service Worker |
 | `browser_console`      | `list/clear`；按级别和文字筛选 console 日志、异常与调用栈                                                                                   |
 | `browser_cookies`      | `list/set/delete` 当前 URL 适用的 Cookie，包含 HttpOnly、Secure、SameSite、有效期等属性                                                     |
@@ -69,19 +71,31 @@ Cookie 值默认隐藏；Network 的凭据头、JSON 敏感字段和存储敏感
 
 上传需要用户在原生选择器中指定文件。下载默认阻止；`configure` 选择的目录只授权当前标签，文件名由主进程生成唯一前缀并清理路径分隔符，不覆盖任意既有文件。`disable` 阻止后续下载，已经开始的下载可通过 ID 取消。工具不能执行下载文件。接管会停止流量录制、性能采样并恢复暂停的 JavaScript、移除断点，让用户能继续操作；Agent 无法自行解除人工接管。
 
+## 页面 JavaScript 与原始 CDP
+
+`browser_evaluate(tabId, expression)` 直接在当前页面的默认执行上下文运行表达式，可以访问页面全局变量、调用页面函数、使用选择器、修改 DOM 和发起页面请求。例如 `({title: document.title, items: [...document.querySelectorAll('a')].map(a => ({text:a.textContent, url:a.href}))})`。默认 `awaitPromise:true`、`returnByValue:true`、`userGesture:true`；`contextId` 和 `sessionId` 可选择从 CDP 观察到的 frame/target 上下文。`returnByValue:false` 返回原始 `objectId`，可继续通过 `Runtime.getProperties`、`Runtime.callFunctionOn`、`Runtime.releaseObject` 操作远程对象。页面异常以原始 `exceptionDetails` 返回，不能把协议返回成功当成脚本执行成功。
+
+`browser_cdp(tabId, op:'send', method, paramsJson)` 把 JSON 对象参数原样传给 Electron debugger，没有方法白名单，也不改写参数。例如 `method:'DOM.querySelector', paramsJson:'{"nodeId":1,"selector":"#product"}'`；节点、context、session 等 ID 必须来自实际协议结果。未提供 `sessionId` 时使用 Guest 主 target，提供时按 flattened session 转发。Chromium 不支持的方法返回原始协议错误。原始方法可能改变页面、调试器及共享浏览器状态；它们不受高层工具的属性、路径或脱敏规则限制。JavaScript 与 CDP 输出均保留原始值。
+
+`op:'events'` 按 `after` 序号游标读取原始事件，`method` 为可选名称子串筛选，`sessionId` 可筛选 target；`limit` 为事件数，最多 100，返回 `nextAfter/hasMore/droppedEvents`。较大的事件通过 `resultId` 读取完整 `{method, params, sessionId}` JSON。`op:'clear'` 清空事件并返回新游标。Domain 仍需按 CDP 契约启用，例如 `Fetch.enable` 后处理 `Fetch.requestPaused`，工具不会自动继续或重放请求。
+
+执行结果较小时直接返回 `result`；超过 4 万字符时返回 `resultId/resultJson/nextOffset`，用 `op:'result', resultId, offset, limit` 按字符拼接完整 JSON 后再解析。此操作也能查询弹窗期间挂起的命令状态。每标签缓存最多 500 条事件、1000 个结果条目，共 800 万 JSON 字符；旧结果过期会明确报错，单个超容量结果会明确失败，不能将分页片段当成完整内容。原始事件和结果不会通过高层脱敏器。
+
+执行超时默认 10 秒，`timeoutMs` 可设为 100–15000 毫秒。超时、取消或接管会尝试终止仍在执行的 JavaScript；已经发生的页面修改、网络请求和已安排的异步任务无法回滚。网页弹窗会返回 `state:'pending'` 和 `resultId`，先通过 `browser_dialog` 或原始 CDP 处理，再读取该命令结果。等待弹窗时暂停命令的计时，处理后重新计时。原始命令启用的 Debugger 断点、CPU/堆采样也参与现有接管清理。脚本或 CDP 调用后旧元素引用与截图失效，后续交互需重新观察。
+
 ## 实现和隔离
 
-1. Harness 注册 32 个框架工具，使用执行上下文中的真实 Agent Session ID；按公开工具 schema 注册，Zod 在执行与 IPC 边界再次做严格校验。
+1. Harness 注册 34 个框架工具，使用执行上下文中的真实 Agent Session ID；按公开工具 schema 注册，Zod 在执行与 IPC 边界再次做严格校验。
 2. `BrowserBroker` 经认证 Gateway RemoteStream 路由到发起会话；每会话一个在途请求，重连不重放。
 3. renderer 仅使用公开 SidebarRight API 管理标签，从准确的 Harness 标签取得 main 颁发的租约。
-4. 窄 preload 方法校验窗口、主 frame、应用 origin 与租约。renderer 不能发送脚本、选择器、任意 CDP 方法或文件路径。
+4. preload 校验窗口、主 frame、应用 origin 与租约。执行接口支持显式的 `evaluate/cdp` action；原生文件适配器仍通过选择器取得路径。
 5. 主进程使用 Electron debugger 的进程内 CDP，读取 AX 树和实际 DOM 节点；附属 frame target 仍属于同一 Guest，不开放远程调试端口。引用绑定 frame/session、节点身份、页面代次和观察签名，并检查可见性、禁用与遮挡。
 6. 输入前核对应用 DOM 焦点属于指定 webview；截图以主进程原图校验，再在 Host 写入 Harness 附件，模型只收到持久附件引用。
 
 网页内容始终是不可信数据。Guest 没有应用 preload、Node、内部 Host 访问权或应用凭据。密码框值在结构化输出中脱敏；工作区站点分区与应用身份分开。
 
-店铺身份持久化、业务发布与恢复仍由后续 Rust 应用服务设计。设备权限默认拒绝；模型没有任意 JavaScript/evaluate、选择器执行、裸 CDP、远程调试端口、扩展安装或系统弹窗自动化入口。这些能力并未因工具扩展而自动开放。验证码等需要人工判断的页面可以通过接管处理。页面没有可访问语义或实时动画导致截图持续变化时，工具会明确失败，不能虚构操作完成。
+店铺身份持久化、业务发布与恢复仍由后续 Rust 应用服务设计。应用不开放远程调试端口，没有专门的扩展安装、完整堆快照导出或系统弹窗自动化工具；原始 CDP 能力取决于当前 Electron/Chromium 支持的协议。需要人工判断的页面可以通过接管处理。结构化定位或截图操作失败时，也可通过页面 JavaScript 和原始 CDP 继续观察，不能虚构操作完成。
 
 ## 验证
 
-必须执行 `pnpm check`、`pnpm check:framework` 和 `pnpm check:desktop`。桌面 fixture 使用真实 Harness 工具执行、认证 Gateway、上游右栏与 Electron Guest，运行本地表单、跨域 iframe、Shadow DOM、HTML 拖拽、画布和长页面回归；测试覆盖输入焦点、旧引用、非法地址、未颁发租约、暂停中断/恢复、截图附件和标签生命周期。DevTools fixture 验证真实请求/响应及分页脱敏、console 异常、Cookie、两类网页存储、IndexedDB 记录、缓存、Worker、源码断点与作用域、隐藏 DOM、样式修改、时间线/CPU/堆采样、离线模拟、网页弹窗、上传、实际下载及取消。测试不调用模型，也不向外部网站提交数据；只有测试 fixture 替换了原生文件选择器。
+必须执行 `pnpm check`、`pnpm check:framework` 和 `pnpm check:desktop`。桌面 fixture 使用真实 Harness 工具执行、认证 Gateway、上游右栏与 Electron Guest，运行本地表单、跨域 iframe、Shadow DOM、HTML 拖拽、画布和长页面回归；测试覆盖输入焦点、旧引用、非法地址、未颁发租约、暂停中断/恢复、截图附件和标签生命周期。DevTools fixture 验证真实请求/响应及分页脱敏、console 异常、Cookie、两类网页存储、IndexedDB 记录、缓存、Worker、源码断点与作用域、隐藏 DOM、样式修改、时间线/CPU/堆采样、离线模拟、网页弹窗、上传、实际下载及取消。Runtime fixture 验证页面全局变量与选择器、Promise/异常/BigInt、远程对象、frame 上下文、原始 CDP 节点修改与错误、事件及大型结果分页、死循环和异步超时、弹窗后取回结果及接管清理。测试不调用模型，也不向外部网站提交数据；只有测试 fixture 替换了原生文件选择器。
