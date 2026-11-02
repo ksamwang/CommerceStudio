@@ -9,7 +9,7 @@
 - `item_name` 是标题，`title_differentiation` 是独立商品亮点，`bullet_point` 是重复的商品要点，`product_description` 是描述。
 - `item_type_keyword` 为类目词；`generic_keyword` 为表单提供的后台搜索关键词。录制最终写入包含前者，未见后者，不能将其概括为“没有填过任何关键词”。
 - 父子商品通过 `variation_theme`、`parentage_level`、SKU 和子项集合组织。颜色主题为 `COLOR`，三个子项各有售价、状况、履约及包装数据。
-- 最终写入 `isDraft=true`，响应 `SUCCESS`，跳转草稿库存路径。这不证明正式发布或重新打开草稿核验。
+- 最终写入 `isDraft=true`，响应 `SUCCESS`，跳转草稿库存路径，证明保存草稿成功。技能以确认保存成功为终点，后续由用户核对和正式发布。
 
 ## 观察到的问题及局限
 
