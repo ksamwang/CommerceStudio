@@ -5,85 +5,105 @@
   "type": "object",
   "properties": {
     "core.health": {
-      "$ref": "#/$defs/Method18"
-    },
-    "image.cacheCatalog": {
-      "$ref": "#/$defs/Method11"
-    },
-    "image.cancel": {
-      "$ref": "#/$defs/Method16"
-    },
-    "image.catalogCache": {
-      "$ref": "#/$defs/Method10"
-    },
-    "image.claim": {
-      "$ref": "#/$defs/Method16"
-    },
-    "image.create": {
-      "$ref": "#/$defs/Method14"
-    },
-    "image.get": {
-      "$ref": "#/$defs/Method16"
-    },
-    "image.list": {
-      "$ref": "#/$defs/Method15"
-    },
-    "image.preferences": {
-      "$ref": "#/$defs/Method12"
-    },
-    "image.select": {
-      "$ref": "#/$defs/Method13"
-    },
-    "image.settle": {
-      "$ref": "#/$defs/Method17"
-    },
-    "product.create": {
-      "$ref": "#/$defs/Method19"
-    },
-    "skill.iconInfo": {
-      "$ref": "#/$defs/Method"
-    },
-    "skill.iconRead": {
-      "$ref": "#/$defs/Method2"
-    },
-    "skill.iconSet": {
-      "$ref": "#/$defs/Method3"
-    },
-    "skill.import": {
-      "$ref": "#/$defs/Method9"
-    },
-    "skill.read": {
-      "$ref": "#/$defs/Method5"
-    },
-    "skill.remove": {
-      "$ref": "#/$defs/Method8"
-    },
-    "skill.scan": {
-      "$ref": "#/$defs/Method4"
-    },
-    "skill.toggle": {
-      "$ref": "#/$defs/Method7"
-    },
-    "skill.write": {
-      "$ref": "#/$defs/Method6"
-    },
-    "task.advance": {
-      "$ref": "#/$defs/Method21"
-    },
-    "task.approve": {
       "$ref": "#/$defs/Method23"
     },
-    "task.create": {
-      "$ref": "#/$defs/Method20"
+    "image.cacheCatalog": {
+      "$ref": "#/$defs/Method16"
     },
-    "task.get": {
+    "image.cancel": {
       "$ref": "#/$defs/Method21"
     },
-    "task.list": {
+    "image.catalogCache": {
+      "$ref": "#/$defs/Method15"
+    },
+    "image.claim": {
+      "$ref": "#/$defs/Method21"
+    },
+    "image.create": {
+      "$ref": "#/$defs/Method19"
+    },
+    "image.get": {
+      "$ref": "#/$defs/Method21"
+    },
+    "image.list": {
+      "$ref": "#/$defs/Method20"
+    },
+    "image.preferences": {
+      "$ref": "#/$defs/Method17"
+    },
+    "image.select": {
+      "$ref": "#/$defs/Method18"
+    },
+    "image.settle": {
       "$ref": "#/$defs/Method22"
+    },
+    "product.create": {
+      "$ref": "#/$defs/Method24"
+    },
+    "skill.iconInfo": {
+      "$ref": "#/$defs/Method6"
+    },
+    "skill.iconRead": {
+      "$ref": "#/$defs/Method7"
+    },
+    "skill.iconSet": {
+      "$ref": "#/$defs/Method8"
+    },
+    "skill.import": {
+      "$ref": "#/$defs/Method14"
+    },
+    "skill.read": {
+      "$ref": "#/$defs/Method10"
+    },
+    "skill.remove": {
+      "$ref": "#/$defs/Method13"
+    },
+    "skill.scan": {
+      "$ref": "#/$defs/Method9"
+    },
+    "skill.toggle": {
+      "$ref": "#/$defs/Method12"
+    },
+    "skill.write": {
+      "$ref": "#/$defs/Method11"
+    },
+    "soutu.create": {
+      "$ref": "#/$defs/Method2"
+    },
+    "soutu.find": {
+      "$ref": "#/$defs/Method"
+    },
+    "soutu.get": {
+      "$ref": "#/$defs/Method3"
+    },
+    "soutu.start": {
+      "$ref": "#/$defs/Method4"
+    },
+    "soutu.update": {
+      "$ref": "#/$defs/Method5"
+    },
+    "task.advance": {
+      "$ref": "#/$defs/Method26"
+    },
+    "task.approve": {
+      "$ref": "#/$defs/Method28"
+    },
+    "task.create": {
+      "$ref": "#/$defs/Method25"
+    },
+    "task.get": {
+      "$ref": "#/$defs/Method26"
+    },
+    "task.list": {
+      "$ref": "#/$defs/Method27"
     }
   },
   "required": [
+    "soutu.find",
+    "soutu.create",
+    "soutu.get",
+    "soutu.start",
+    "soutu.update",
     "skill.iconInfo",
     "skill.iconRead",
     "skill.iconSet",
@@ -274,6 +294,41 @@
         "name",
         "priceMinor",
         "currency"
+      ]
+    },
+    "CreateSoutu": {
+      "type": "object",
+      "properties": {
+        "binding": {
+          "$ref": "#/$defs/SoutuBinding"
+        },
+        "operationKey": {
+          "type": "string"
+        },
+        "product": {
+          "$ref": "#/$defs/SoutuProduct"
+        },
+        "references": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ImageReference"
+          }
+        },
+        "rules": {
+          "$ref": "#/$defs/SoutuRules"
+        },
+        "sessionId": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "sessionId",
+        "operationKey",
+        "binding",
+        "product",
+        "rules",
+        "references"
       ]
     },
     "CreateTask": {
@@ -787,12 +842,12 @@
       "type": "object",
       "properties": {
         "params": {
-          "$ref": "#/$defs/SkillPath"
+          "$ref": "#/$defs/SoutuOperation"
         },
         "result": {
           "anyOf": [
             {
-              "$ref": "#/$defs/SkillIcon"
+              "$ref": "#/$defs/SoutuTask"
             },
             {
               "type": "null"
@@ -805,6 +860,81 @@
       ]
     },
     "Method10": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/SkillPath"
+        },
+        "result": {
+          "$ref": "#/$defs/SkillDocument"
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method11": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/WriteSkill"
+        },
+        "result": {
+          "$ref": "#/$defs/SkillDocument"
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method12": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/ChangeSkill"
+        },
+        "result": {
+          "$ref": "#/$defs/SkillDocument"
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method13": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/ChangeSkill"
+        },
+        "result": {
+          "$ref": "#/$defs/Empty"
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method14": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/ImportSkill"
+        },
+        "result": {
+          "$ref": "#/$defs/SkillDocument"
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method15": {
       "type": "object",
       "properties": {
         "params": {
@@ -822,7 +952,7 @@
         "result"
       ]
     },
-    "Method11": {
+    "Method16": {
       "type": "object",
       "properties": {
         "params": {
@@ -837,7 +967,7 @@
         "result"
       ]
     },
-    "Method12": {
+    "Method17": {
       "type": "object",
       "properties": {
         "params": {
@@ -852,7 +982,7 @@
         "result"
       ]
     },
-    "Method13": {
+    "Method18": {
       "type": "object",
       "properties": {
         "params": {
@@ -867,7 +997,7 @@
         "result"
       ]
     },
-    "Method14": {
+    "Method19": {
       "type": "object",
       "properties": {
         "params": {
@@ -882,7 +1012,22 @@
         "result"
       ]
     },
-    "Method15": {
+    "Method2": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/CreateSoutu"
+        },
+        "result": {
+          "$ref": "#/$defs/SoutuTask"
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method20": {
       "type": "object",
       "properties": {
         "params": {
@@ -900,7 +1045,7 @@
         "result"
       ]
     },
-    "Method16": {
+    "Method21": {
       "type": "object",
       "properties": {
         "params": {
@@ -915,7 +1060,7 @@
         "result"
       ]
     },
-    "Method17": {
+    "Method22": {
       "type": "object",
       "properties": {
         "params": {
@@ -930,7 +1075,7 @@
         "result"
       ]
     },
-    "Method18": {
+    "Method23": {
       "type": "object",
       "properties": {
         "params": {
@@ -945,7 +1090,7 @@
         "result"
       ]
     },
-    "Method19": {
+    "Method24": {
       "type": "object",
       "properties": {
         "params": {
@@ -960,22 +1105,7 @@
         "result"
       ]
     },
-    "Method2": {
-      "type": "object",
-      "properties": {
-        "params": {
-          "$ref": "#/$defs/SkillPath"
-        },
-        "result": {
-          "$ref": "#/$defs/SkillIconImage"
-        }
-      },
-      "required": [
-        "params",
-        "result"
-      ]
-    },
-    "Method20": {
+    "Method25": {
       "type": "object",
       "properties": {
         "params": {
@@ -990,7 +1120,7 @@
         "result"
       ]
     },
-    "Method21": {
+    "Method26": {
       "type": "object",
       "properties": {
         "params": {
@@ -1005,7 +1135,7 @@
         "result"
       ]
     },
-    "Method22": {
+    "Method27": {
       "type": "object",
       "properties": {
         "params": {
@@ -1023,7 +1153,7 @@
         "result"
       ]
     },
-    "Method23": {
+    "Method28": {
       "type": "object",
       "properties": {
         "params": {
@@ -1042,10 +1172,10 @@
       "type": "object",
       "properties": {
         "params": {
-          "$ref": "#/$defs/SetSkillIcon"
+          "$ref": "#/$defs/SoutuKey"
         },
         "result": {
-          "$ref": "#/$defs/SkillDocument"
+          "$ref": "#/$defs/SoutuTask"
         }
       },
       "required": [
@@ -1057,13 +1187,10 @@
       "type": "object",
       "properties": {
         "params": {
-          "$ref": "#/$defs/SkillRoots"
+          "$ref": "#/$defs/StartSoutu"
         },
         "result": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/SkillFile"
-          }
+          "$ref": "#/$defs/SoutuTask"
         }
       },
       "required": [
@@ -1075,10 +1202,10 @@
       "type": "object",
       "properties": {
         "params": {
-          "$ref": "#/$defs/SkillPath"
+          "$ref": "#/$defs/UpdateSoutu"
         },
         "result": {
-          "$ref": "#/$defs/SkillDocument"
+          "$ref": "#/$defs/SoutuTask"
         }
       },
       "required": [
@@ -1090,25 +1217,31 @@
       "type": "object",
       "properties": {
         "params": {
-          "$ref": "#/$defs/WriteSkill"
+          "$ref": "#/$defs/SkillPath"
         },
         "result": {
-          "$ref": "#/$defs/SkillDocument"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SkillIcon"
+            },
+            {
+              "type": "null"
+            }
+          ]
         }
       },
       "required": [
-        "params",
-        "result"
+        "params"
       ]
     },
     "Method7": {
       "type": "object",
       "properties": {
         "params": {
-          "$ref": "#/$defs/ChangeSkill"
+          "$ref": "#/$defs/SkillPath"
         },
         "result": {
-          "$ref": "#/$defs/SkillDocument"
+          "$ref": "#/$defs/SkillIconImage"
         }
       },
       "required": [
@@ -1120,10 +1253,10 @@
       "type": "object",
       "properties": {
         "params": {
-          "$ref": "#/$defs/ChangeSkill"
+          "$ref": "#/$defs/SetSkillIcon"
         },
         "result": {
-          "$ref": "#/$defs/Empty"
+          "$ref": "#/$defs/SkillDocument"
         }
       },
       "required": [
@@ -1135,10 +1268,13 @@
       "type": "object",
       "properties": {
         "params": {
-          "$ref": "#/$defs/ImportSkill"
+          "$ref": "#/$defs/SkillRoots"
         },
         "result": {
-          "$ref": "#/$defs/SkillDocument"
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SkillFile"
+          }
         }
       },
       "required": [
@@ -1437,6 +1573,580 @@
         "roots"
       ]
     },
+    "SoutuBinding": {
+      "type": "object",
+      "properties": {
+        "connectionId": {
+          "type": "string"
+        },
+        "generation": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "connectionId"
+      ]
+    },
+    "SoutuCheckpoint": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "stage": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "stage",
+        "at"
+      ]
+    },
+    "SoutuDraft": {
+      "type": "object",
+      "properties": {
+        "body": {
+          "type": "string"
+        },
+        "images": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SoutuImage"
+          }
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "body",
+        "images"
+      ]
+    },
+    "SoutuDuplicate": {
+      "type": "object",
+      "properties": {
+        "complete": {
+          "type": "boolean"
+        },
+        "duplicate": {
+          "type": "boolean"
+        },
+        "index": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "requestId": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "index",
+        "requestId",
+        "complete",
+        "duplicate"
+      ]
+    },
+    "SoutuEvent": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "event": {
+              "type": "string",
+              "const": "upload_intent"
+            },
+            "index": {
+              "type": "integer",
+              "format": "uint",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "event",
+            "index"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "event": {
+              "type": "string",
+              "const": "uploaded"
+            },
+            "image": {
+              "$ref": "#/$defs/SoutuUploaded"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "event",
+            "image"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "event": {
+              "type": "string",
+              "const": "duplicate"
+            },
+            "result": {
+              "$ref": "#/$defs/SoutuDuplicate"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "event",
+            "result"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "event": {
+              "type": "string",
+              "const": "submit"
+            },
+            "request_id": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "event",
+            "request_id"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "content_id": {
+              "type": "string"
+            },
+            "event": {
+              "type": "string",
+              "const": "submitted"
+            },
+            "item_id": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "event",
+            "content_id",
+            "item_id"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "content_id": {
+              "type": "string"
+            },
+            "event": {
+              "type": "string",
+              "const": "verified"
+            },
+            "item_id": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "event",
+            "content_id",
+            "item_id"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "event": {
+              "type": "string",
+              "const": "pause"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "event",
+            "message"
+          ]
+        }
+      ]
+    },
+    "SoutuImage": {
+      "type": "object",
+      "properties": {
+        "attachmentId": {
+          "type": "string"
+        },
+        "bytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "height": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "mediaType": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "width": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "attachmentId",
+        "sha256",
+        "name",
+        "mediaType",
+        "bytes",
+        "width",
+        "height"
+      ]
+    },
+    "SoutuKey": {
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string"
+        },
+        "taskId": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "sessionId",
+        "taskId"
+      ]
+    },
+    "SoutuOperation": {
+      "type": "object",
+      "properties": {
+        "operationKey": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "sessionId",
+        "operationKey"
+      ]
+    },
+    "SoutuProduct": {
+      "type": "object",
+      "properties": {
+        "attributes": true,
+        "detailImages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "item": true,
+        "itemId": {
+          "type": "string"
+        },
+        "mainImages": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "sellerId": {
+          "type": "string"
+        },
+        "specifications": true,
+        "title": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "itemId",
+        "sellerId",
+        "title",
+        "mainImages",
+        "detailImages",
+        "specifications",
+        "attributes",
+        "item"
+      ]
+    },
+    "SoutuRules": {
+      "type": "object",
+      "properties": {
+        "bodyMax": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "bodyMin": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "imagesMax": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "imagesMin": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "maxBytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "maxHeight": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "maxWidth": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "titleMax": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "titleMin": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "titleMin",
+        "titleMax",
+        "bodyMin",
+        "bodyMax",
+        "imagesMin",
+        "imagesMax",
+        "maxBytes",
+        "maxWidth",
+        "maxHeight"
+      ]
+    },
+    "SoutuStatus": {
+      "type": "string",
+      "enum": [
+        "prepared",
+        "uploading",
+        "checking",
+        "submitting",
+        "verifying",
+        "published",
+        "paused",
+        "needs_reconciliation"
+      ]
+    },
+    "SoutuTask": {
+      "type": "object",
+      "properties": {
+        "activeUpload": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint",
+          "minimum": 0
+        },
+        "checkpoints": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SoutuCheckpoint"
+          }
+        },
+        "contentId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "createdAt": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "definitionVersion": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "draft": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SoutuDraft"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "duplicates": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SoutuDuplicate"
+          }
+        },
+        "id": {
+          "type": "string"
+        },
+        "input": {
+          "$ref": "#/$defs/CreateSoutu"
+        },
+        "message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "requestId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "runId": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "status": {
+          "$ref": "#/$defs/SoutuStatus"
+        },
+        "updatedAt": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "uploaded": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SoutuUploaded"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "definitionVersion",
+        "input",
+        "status",
+        "uploaded",
+        "duplicates",
+        "createdAt",
+        "updatedAt",
+        "checkpoints"
+      ]
+    },
+    "SoutuUploaded": {
+      "type": "object",
+      "properties": {
+        "fileId": {
+          "type": "string"
+        },
+        "height": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "index": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        },
+        "size": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "url": {
+          "type": "string"
+        },
+        "width": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "index",
+        "fileId",
+        "url",
+        "width",
+        "height",
+        "size"
+      ]
+    },
+    "StartSoutu": {
+      "type": "object",
+      "properties": {
+        "binding": {
+          "$ref": "#/$defs/SoutuBinding"
+        },
+        "draft": {
+          "$ref": "#/$defs/SoutuDraft"
+        },
+        "rules": {
+          "$ref": "#/$defs/SoutuRules"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "taskId": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "sessionId",
+        "taskId",
+        "binding",
+        "draft",
+        "rules"
+      ]
+    },
     "StepRecord": {
       "type": "object",
       "properties": {
@@ -1524,6 +2234,30 @@
         "completed",
         "rejected",
         "needs_reconciliation"
+      ]
+    },
+    "UpdateSoutu": {
+      "type": "object",
+      "properties": {
+        "change": {
+          "$ref": "#/$defs/SoutuEvent"
+        },
+        "runId": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "taskId": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "sessionId",
+        "taskId",
+        "runId",
+        "change"
       ]
     },
     "WriteSkill": {

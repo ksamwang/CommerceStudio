@@ -17,6 +17,7 @@ import { z } from 'zod';
 import { ImageCatalogService, type ImageRoute } from './image-catalog.js';
 import { generateImages, ImageGenerationError, validateImageRequest } from './image-provider.js';
 import { imageModelSchema, imageOptionsSchema, imageRefSchema } from './image-remote.js';
+import { harnessImage } from './image-attachments.js';
 
 declare module '@deepseek-ai/cordis' {
   interface Context {
@@ -24,18 +25,6 @@ declare module '@deepseek-ai/cordis' {
   }
 }
 
-export function harnessImage(ref: ImageReference): ImageAttachmentRef {
-  if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(ref.mediaType))
-    throw new Error('参考图格式无效。');
-  return {
-    attachmentId: AttachmentId(ref.attachmentId),
-    mediaType: ref.mediaType as ImageAttachmentRef['mediaType'],
-    bytes: ref.bytes,
-    width: ref.width,
-    height: ref.height,
-    ...(ref.name ? { name: ref.name } : {}),
-  };
-}
 const reference = (ref: ImageAttachmentRef): ImageReference => ({
   attachmentId: ref.attachmentId,
   mediaType: ref.mediaType,

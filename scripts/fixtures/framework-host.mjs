@@ -74,6 +74,12 @@ try {
       (name) => Boolean(ctx.get('tools').get(name)),
     ),
     browserToolRegistered: browserToolNames.every((name) => Boolean(ctx.get('tools').get(name))),
+    taobaoToolsRegistered: [
+      'taobao_product_search',
+      'taobao_soutu_prepare',
+      'taobao_soutu_publish',
+      'taobao_soutu_status',
+    ].every((name) => Boolean(ctx.get('tools').get(name))),
     accountModelDisabled: !ctx
       .get('settings')
       .describe({ redactSecrets: true })

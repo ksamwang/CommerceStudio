@@ -124,6 +124,7 @@ try {
   assert.equal(status.health.connector, null);
   assert.equal(status.businessToolsRegistered, false);
   assert.equal(status.browserToolRegistered, true, 'Desktop browser tool must be registered.');
+  assert.equal(status.taobaoToolsRegistered, true, 'Taobao API tools must reuse the Harness Host.');
   assert.equal(status.accountModelDisabled, true, 'Account-only model provider must be disabled.');
   assert(
     Object.values(status.services).every(Boolean),

@@ -5,6 +5,7 @@ import type {} from '@deepseek-ai/dsh-host-webserver';
 import { BrowserBroker } from './browser-broker.js';
 import { browserUrl, type BrowserCommand, type BrowserReply } from './browser-protocol.js';
 import { registerBrowserTools } from './browser-tools.js';
+import { TaobaoController } from './taobao-controller.js';
 
 export class BrowserController extends TypertRemoteService {
   private readonly broker = new BrowserBroker();
@@ -12,6 +13,7 @@ export class BrowserController extends TypertRemoteService {
     super(ctx, 'commerceBrowser');
     const controller = this;
     registerBrowserTools(ctx, this.broker);
+    new TaobaoController(ctx, this.broker);
     ctx.effect(() =>
       ctx.tools.register(
         defineTool({

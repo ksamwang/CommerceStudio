@@ -6,6 +6,7 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 use uuid::Uuid;
+pub mod soutu;
 
 #[derive(Debug, thiserror::Error)]
 #[error("{message}")]

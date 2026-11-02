@@ -2,6 +2,39 @@
 
 export type ImageProtocol = "openai_images" | "gemini_content" | "gemini_interactions" | "gemini_imagen";
 export type ImageJobStatus = "queued" | "running" | "completed" | "failed" | "cancelled" | "needs_reconciliation";
+export type SoutuStatus =
+  "prepared" | "uploading" | "checking" | "submitting" | "verifying" | "published" | "paused" | "needs_reconciliation";
+export type SoutuEvent =
+  | {
+      event: "upload_intent";
+      index: number;
+    }
+  | {
+      event: "uploaded";
+      image: SoutuUploaded;
+    }
+  | {
+      event: "duplicate";
+      result: SoutuDuplicate;
+    }
+  | {
+      event: "submit";
+      request_id: string;
+    }
+  | {
+      content_id: string;
+      event: "submitted";
+      item_id: string;
+    }
+  | {
+      content_id: string;
+      event: "verified";
+      item_id: string;
+    }
+  | {
+      event: "pause";
+      message: string;
+    };
 export type TaskStatus =
   "pending" | "running" | "waiting_for_review" | "submitted" | "completed" | "rejected" | "needs_reconciliation";
 export type StepStatus = "pending" | "running" | "completed";
@@ -11,34 +44,39 @@ export type SubmissionStatus = "accepted" | "processing" | "published" | "reject
  * Type-generation input only. Method names and payloads originate in Rust.
  */
 export interface CommerceProtocol {
-  "core.health": Method18;
-  "image.cacheCatalog": Method11;
-  "image.cancel": Method16;
-  "image.catalogCache": Method10;
-  "image.claim": Method16;
-  "image.create": Method14;
-  "image.get": Method16;
-  "image.list": Method15;
-  "image.preferences": Method12;
-  "image.select": Method13;
-  "image.settle": Method17;
-  "product.create": Method19;
-  "skill.iconInfo": Method;
-  "skill.iconRead": Method2;
-  "skill.iconSet": Method3;
-  "skill.import": Method9;
-  "skill.read": Method5;
-  "skill.remove": Method8;
-  "skill.scan": Method4;
-  "skill.toggle": Method7;
-  "skill.write": Method6;
-  "task.advance": Method21;
-  "task.approve": Method23;
-  "task.create": Method20;
-  "task.get": Method21;
-  "task.list": Method22;
+  "core.health": Method23;
+  "image.cacheCatalog": Method16;
+  "image.cancel": Method21;
+  "image.catalogCache": Method15;
+  "image.claim": Method21;
+  "image.create": Method19;
+  "image.get": Method21;
+  "image.list": Method20;
+  "image.preferences": Method17;
+  "image.select": Method18;
+  "image.settle": Method22;
+  "product.create": Method24;
+  "skill.iconInfo": Method6;
+  "skill.iconRead": Method7;
+  "skill.iconSet": Method8;
+  "skill.import": Method14;
+  "skill.read": Method10;
+  "skill.remove": Method13;
+  "skill.scan": Method9;
+  "skill.toggle": Method12;
+  "skill.write": Method11;
+  "soutu.create": Method2;
+  "soutu.find": Method;
+  "soutu.get": Method3;
+  "soutu.start": Method4;
+  "soutu.update": Method5;
+  "task.advance": Method26;
+  "task.approve": Method28;
+  "task.create": Method25;
+  "task.get": Method26;
+  "task.list": Method27;
 }
-export interface Method18 {
+export interface Method23 {
   params: Empty;
   result: Health;
 }
@@ -49,7 +87,7 @@ export interface Health {
   mode: string;
   protocolVersion: number;
 }
-export interface Method11 {
+export interface Method16 {
   params: CacheImageCatalog;
   result: ImageCatalogCache;
 }
@@ -70,7 +108,7 @@ export interface ImageCatalogCache {
   catalog: CacheImageCatalog;
   checkedAt: number;
 }
-export interface Method16 {
+export interface Method21 {
   params: ImageJobKey;
   result: ImageJob;
 }
@@ -136,15 +174,15 @@ export interface ImageModel {
   protocol: ImageProtocol;
   provider: string;
 }
-export interface Method10 {
+export interface Method15 {
   params: Empty;
   result: ImageCatalogCache[];
 }
-export interface Method14 {
+export interface Method19 {
   params: CreateImageJob;
   result: ImageJob;
 }
-export interface Method15 {
+export interface Method20 {
   params: ImageSession;
   result: ImageJob[];
 }
@@ -153,7 +191,7 @@ export interface ImageSession {
   offset?: number | null;
   sessionId: string;
 }
-export interface Method12 {
+export interface Method17 {
   params: Empty;
   result: ImagePreferences;
 }
@@ -163,7 +201,7 @@ export interface ImagePreferences {
     [k: string]: ImageModel;
   };
 }
-export interface Method13 {
+export interface Method18 {
   params: SetImageModel;
   result: ImagePreferences;
 }
@@ -177,7 +215,7 @@ export interface SetImageModel {
    */
   sessionId?: string | null;
 }
-export interface Method17 {
+export interface Method22 {
   params: SettleImageJob;
   result: ImageJob;
 }
@@ -189,7 +227,7 @@ export interface SettleImageJob {
   sessionId: string;
   status: ImageJobStatus;
 }
-export interface Method19 {
+export interface Method24 {
   params: CreateProduct;
   result: Product;
 }
@@ -208,7 +246,7 @@ export interface Product {
   revision: number;
   sku: string;
 }
-export interface Method {
+export interface Method6 {
   params: SkillPath;
   result?: SkillIcon | null;
 }
@@ -221,7 +259,7 @@ export interface SkillIcon {
   path: string;
   revision: string;
 }
-export interface Method2 {
+export interface Method7 {
   params: SkillPath;
   result: SkillIconImage;
 }
@@ -229,7 +267,7 @@ export interface SkillIconImage {
   dataUrl?: string | null;
   error?: string | null;
 }
-export interface Method3 {
+export interface Method8 {
   params: SetSkillIcon;
   result: SkillDocument;
 }
@@ -258,7 +296,7 @@ export interface SkillResource {
   bytes: number;
   path: string;
 }
-export interface Method9 {
+export interface Method14 {
   params: ImportSkill;
   result: SkillDocument;
 }
@@ -266,11 +304,11 @@ export interface ImportSkill {
   root: string;
   source: string;
 }
-export interface Method5 {
+export interface Method10 {
   params: SkillPath;
   result: SkillDocument;
 }
-export interface Method8 {
+export interface Method13 {
   params: ChangeSkill;
   result: Empty;
 }
@@ -279,18 +317,18 @@ export interface ChangeSkill {
   path: string;
   revision: string;
 }
-export interface Method4 {
+export interface Method9 {
   params: SkillRoots;
   result: SkillFile[];
 }
 export interface SkillRoots {
   roots: string[];
 }
-export interface Method7 {
+export interface Method12 {
   params: ChangeSkill;
   result: SkillDocument;
 }
-export interface Method6 {
+export interface Method11 {
   params: WriteSkill;
   result: SkillDocument;
 }
@@ -299,7 +337,130 @@ export interface WriteSkill {
   raw: string;
   revision?: string | null;
 }
-export interface Method21 {
+export interface Method2 {
+  params: CreateSoutu;
+  result: SoutuTask;
+}
+export interface CreateSoutu {
+  binding: SoutuBinding;
+  operationKey: string;
+  product: SoutuProduct;
+  references: ImageReference[];
+  rules: SoutuRules;
+  sessionId: string;
+}
+export interface SoutuBinding {
+  connectionId: string;
+  generation?: string | null;
+}
+export interface SoutuProduct {
+  attributes: unknown;
+  detailImages: string[];
+  item: unknown;
+  itemId: string;
+  mainImages: string[];
+  sellerId: string;
+  specifications: unknown;
+  title: string;
+}
+export interface SoutuRules {
+  bodyMax: number;
+  bodyMin: number;
+  imagesMax: number;
+  imagesMin: number;
+  maxBytes: number;
+  maxHeight: number;
+  maxWidth: number;
+  titleMax: number;
+  titleMin: number;
+}
+export interface SoutuTask {
+  activeUpload?: number | null;
+  checkpoints: SoutuCheckpoint[];
+  contentId?: string | null;
+  createdAt: number;
+  definitionVersion: number;
+  draft?: SoutuDraft | null;
+  duplicates: SoutuDuplicate[];
+  id: string;
+  input: CreateSoutu;
+  message?: string | null;
+  requestId?: string | null;
+  runId?: string | null;
+  status: SoutuStatus;
+  updatedAt: number;
+  uploaded: SoutuUploaded[];
+}
+export interface SoutuCheckpoint {
+  at: number;
+  stage: string;
+}
+export interface SoutuDraft {
+  body: string;
+  images: SoutuImage[];
+  title: string;
+}
+export interface SoutuImage {
+  attachmentId: string;
+  bytes: number;
+  height: number;
+  mediaType: string;
+  name: string;
+  sha256: string;
+  width: number;
+}
+export interface SoutuDuplicate {
+  complete: boolean;
+  duplicate: boolean;
+  index: number;
+  requestId: string;
+}
+export interface SoutuUploaded {
+  fileId: string;
+  height: number;
+  index: number;
+  size: number;
+  url: string;
+  width: number;
+}
+export interface Method {
+  params: SoutuOperation;
+  result?: SoutuTask | null;
+}
+export interface SoutuOperation {
+  operationKey: string;
+  sessionId: string;
+}
+export interface Method3 {
+  params: SoutuKey;
+  result: SoutuTask;
+}
+export interface SoutuKey {
+  sessionId: string;
+  taskId: string;
+}
+export interface Method4 {
+  params: StartSoutu;
+  result: SoutuTask;
+}
+export interface StartSoutu {
+  binding: SoutuBinding;
+  draft: SoutuDraft;
+  rules: SoutuRules;
+  sessionId: string;
+  taskId: string;
+}
+export interface Method5 {
+  params: UpdateSoutu;
+  result: SoutuTask;
+}
+export interface UpdateSoutu {
+  change: SoutuEvent;
+  runId: string;
+  sessionId: string;
+  taskId: string;
+}
+export interface Method26 {
   params: TaskId;
   result: ListingTask;
 }
@@ -344,7 +505,7 @@ export interface Submission {
   platform: string;
   status: SubmissionStatus;
 }
-export interface Method23 {
+export interface Method28 {
   params: ApproveTask;
   result: ListingTask;
 }
@@ -352,7 +513,7 @@ export interface ApproveTask {
   expectedDraftHash: string;
   taskId: string;
 }
-export interface Method20 {
+export interface Method25 {
   params: CreateTask;
   result: ListingTask;
 }
@@ -360,7 +521,7 @@ export interface CreateTask {
   productId: string;
   storeId: string;
 }
-export interface Method22 {
+export interface Method27 {
   params: Empty;
   result: ListingTask[];
 }

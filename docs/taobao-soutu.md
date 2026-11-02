@@ -1,0 +1,51 @@
+# 淘宝发搜推 API 任务
+
+该能力是 Harness 中的专用工具与技能，复用桌面浏览器、当前会话附件和 `imagen`。没有独立业务页面、模型设置或另一个 Agent 系统。默认框架启动只注册能力，不连接店铺、发送请求或创建任务数据库；第一次 prepare 时才保存 JSON 任务检查点。
+
+## 调用边界
+
+| 工具                                                                   | 职责                                                       |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------- |
+| `taobao_product_search(query?, page?)`                                 | 当前店铺商品搜索与分页，供会话选品                         |
+| `taobao_soutu_prepare(itemId, operationKey?)`                          | 固定商品身份，读取结构化资料、参考附件及实时规则，返回任务 |
+| `taobao_soutu_publish(taskId, title, body, attachments, waitSeconds?)` | 上传、查重、发布并回查，默认等待30秒，可指定0–600秒        |
+| `taobao_soutu_status(taskId, waitSeconds?, reconcile?)`                | 查询检查点与产物；reconcile执行只读发布回查                |
+
+技能负责用户选品、商品理解、文案和生图检查。用户没有指定商品时，先在会话选择；用户明确只制作或先审核时，技能不调用 publish。完整搜推任务包含自动发布，不添加重复确认界面。
+
+## 实现
+
+- `apps/commerce/src/taobao-controller.ts`：Harness 工具、附件、后台任务生命周期。沿用通用工具卡片和图片消息，不新增 UI。
+- `taobao-api.ts`：会话绑定的 BrowserBroker 适配，短请求、结果分页、原图分块传输及 API 调用。
+- `taobao-page.ts`：注入目标页面 MAIN world 的固定适配函数，仅调用网站 API/SDK 和读取结构化初始化数据。没有 DOM 选择器、文件输入控件或页面点击回退。
+- `crates/commerce-core/src/soutu.rs`：规则校验、快照锁定、状态转换、发布去重及恢复。
+- `crates/commerce-rpc/src/soutu.rs`：惰性文件持久化，写临时文件、同步后替换正式文件。位置为数据目录 `tasks/soutu.json`，不启用 Listing 示例数据库。
+- `crates/commerce-contracts/src/soutu.rs`：权威协议；变更后先构建 Rust，再运行 `pnpm contracts:generate`。
+
+上传使用 `qn.taobao.com` 图片空间上下文，发布使用 `huodong.taobao.com` 发布页上下文，详情使用商品详情上下文。复用现有标签或通过浏览器导航创建。浏览器 profile/instance/generation 绑定由现有连接机制提供；任务再保存执行端身份，逐次请求核对。登录和验证码由用户在浏览器处理。
+
+## 数据及验证
+
+商品查询使用 `mtop.taobao.feeds.material.item.list`，关联商品使用 `mtop.taobao.media.guang.item.listItems`。主图、SKU 和属性读取 `window.__ICE_APP_CONTEXT__`，详情图使用 `mtop.taobao.detail.getdesc` v7.0，按 layout 顺序排除平台说明图。
+
+prepare 保存完整资料和 URL 清单，自动提取至多3张主图及5个位置的详情图作为参考附件。缺少关键细节时，技能可以通过已有 browser_image 补图。附件采用显式字段转换，Harness 显示尺寸等附加字段不进入 Rust 协议。
+
+图片上传采用实时 upload.config：普通 FormData 直传，或 SHA-256 初始化、逐片 PUT、complete 合并。每一步由 Host 发起且等待结果，页面中没有自行继续提交后续分片的后台循环。原图分块跨浏览器桥传输；现有通用上传仍保留原12MB限制，专用任务逐图按平台大小上限读取附件。文件名包含任务 ID、图序和内容摘要，用于上传响应丢失后的回查。
+
+查重 submit 后保留 requestId；只有 status=1 才认为结束，duplicate=false 但 status=0 不能放行。上传信息、查重状态和图序由 Rust 核对。标题、正文及图片数量、大小、尺寸按当前配置校验；发布组件的3–9张、统一1:1或3:4为当前版本适配规则，未由 API 返回的限制明确保留在版本化适配中。
+
+发布字段映射为 shortTitle=添加标题，title/titleRaw=正文；编码、当次 publishSession/dataSession、运行时 publishToken 与配置由适配器组装。临时认证参数仅保留在浏览器及当前调用内存，不进入检查点。长商品和图片 ID 始终保持字符串。
+
+## 状态与恢复
+
+任务定义版本为1。商品与输入快照、运行租约、每张图片的摘要、上传结果、查重任务、发布 requestId 和 contentId 均保存检查点。checkpoints.at/createdAt/updatedAt 使用 Unix 毫秒，可拆分准备、上传、查重、发布和回查耗时。
+
+在发布请求之前持久化提交意图。未知发布先回查 selfContents.baseInfo，并核对关联 items.itemId；已知 contentId 按 ID 确认，未知 contentId 需匹配时间、标题、正文及全部有序图片。没有足够信息时保持 needs_reconciliation，不根据素材总数增加推断成功，也不重发。
+
+相同任务只接受完全相同的发布输入。暂停后仅补未完成步骤，未知上传按唯一文件名回查图片空间。浏览器身份变化、人工接管或断线均停止；无法确认的效果不会自动重放。重启释放旧运行租约并标记待核实状态。
+
+## 检查范围
+
+`tests/taobao.test.ts` 使用脱敏后的录制响应结构，执行实际页面适配函数、工具和 Rust RPC，覆盖正常发布、查重等待、分片、上传/发布丢失响应、重启、快照锁定、会话与浏览器绑定。Electron 检查通过真实 MAIN world 验证原图分块传输、File 创建和图片解码。`check:framework` 验证四个工具由真实 Harness Host 注册。
+
+这些是隔离验证，不能替代真实账号的新图上传、实际权限和线上发布联调。真实媒体生成和店铺发布不属于默认检查，不在测试中调用。

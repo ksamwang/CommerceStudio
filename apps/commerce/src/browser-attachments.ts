@@ -25,7 +25,12 @@ export async function browserAttachmentFiles(
   messages: unknown[],
   ids: string[],
   signal: AbortSignal,
+  maxBytes = browserMaxMediaBytes,
 ): Promise<BrowserMediaFile[]> {
+  const tooLarge =
+    maxBytes === browserMaxMediaBytes
+      ? '本次上传合计超过 12 MB，请分批上传。'
+      : `本次图片合计超过 ${maxBytes} 字节，请分批上传。`;
   const known = new Map<string, { file?: FileAttachmentRef; image?: ImageAttachmentRef }>();
   const collect = (value: any): void => {
     if (!value || typeof value !== 'object') return;
@@ -67,16 +72,14 @@ export async function browserAttachmentFiles(
     const ref = known.get(value);
     if (!ref) throw new Error(`图片附件未出现在当前会话中：${value}`);
     const recorded = ref.file ?? ref.image!;
-    if (total + recorded.bytes > browserMaxMediaBytes)
-      throw new Error('本次上传合计超过 12 MB，请分批上传。');
+    if (total + recorded.bytes > maxBytes) throw new Error(tooLarge);
     let data: Buffer;
     if (ref.file) {
       const chunks: Buffer[] = [];
       let bytes = 0;
       for await (const chunk of ctx.attachments.readFileStream(ref.file, signal)) {
         bytes += chunk.length;
-        if (total + bytes > browserMaxMediaBytes)
-          throw new Error('本次上传合计超过 12 MB，请分批上传。');
+        if (total + bytes > maxBytes) throw new Error(tooLarge);
         chunks.push(Buffer.from(chunk));
       }
       data = Buffer.concat(chunks);

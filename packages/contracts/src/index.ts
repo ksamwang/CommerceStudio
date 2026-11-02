@@ -1,5 +1,22 @@
 export type { CommerceProtocol } from './generated.js';
 export type {
+  SoutuBinding,
+  SoutuProduct,
+  SoutuRules,
+  CreateSoutu,
+  SoutuImage,
+  SoutuDraft,
+  SoutuStatus,
+  SoutuUploaded,
+  SoutuDuplicate,
+  SoutuTask,
+  SoutuKey,
+  SoutuOperation,
+  StartSoutu,
+  SoutuEvent,
+  UpdateSoutu,
+} from './generated.js';
+export type {
   SkillFile,
   SkillIcon,
   SkillIconImage,

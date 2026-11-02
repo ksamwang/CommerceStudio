@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
+import { taobaoPage } from '../../apps/commerce/dist/taobao-page.js';
+import { nativeImage } from 'electron';
 
 /** Public tools -> real Harness -> visible Electron guest, with arbitrary JS and raw CDP. */
 export async function checkBrowserRuntime(window, request) {
@@ -248,6 +250,41 @@ export async function checkBrowserRuntime(window, request) {
     assert(!afterTakeover.cpuProfiling && !afterTakeover.heapSampling);
     assert.equal((await tool('browser_debugger', { op: 'status' })).breakpoints.length, 0);
     assert.equal((await evaluate('debugger;42')).result.result.value, 42);
+    // Real MAIN-world decoding of transported original bytes, without file
+    // inputs. Platform HTTP is covered separately by sanitized SDK fixtures.
+    const pixels = Buffer.alloc(256 * 256 * 4);
+    let seed = 17;
+    for (let i = 0; i < pixels.length; i++) {
+      seed ^= seed << 13;
+      seed ^= seed >>> 17;
+      seed ^= seed << 5;
+      pixels[i] = i % 4 === 3 ? 255 : seed & 255;
+    }
+    const original = nativeImage
+      .createFromBitmap(pixels, { width: 256, height: 256 })
+      .toPNG()
+      .toString('base64');
+    const siteCall = async (op, input) => {
+      const response = await evaluate(
+        `(${taobaoPage.toString()})(${JSON.stringify(op)},${JSON.stringify({ key: 'soutu-smoke', ...input })})`,
+      );
+      assert(!response.result.exceptionDetails, JSON.stringify(response.result.exceptionDetails));
+      return response.result.result.value;
+    };
+    for (let offset = 0; offset < original.length; offset += 120000)
+      await siteCall('buffer', {
+        chunk: original.slice(offset, offset + 120000),
+        reset: offset === 0,
+      });
+    assert.deepEqual(await siteCall('file', { name: 'original.png', mediaType: 'image/png' }), {
+      width: 256,
+      height: 256,
+    });
+    await siteCall('dispose', {});
+    assert.equal(
+      (await evaluate(`Boolean(window.__commerceSoutu['soutu-smoke'])`)).result.result.value,
+      false,
+    );
     await tool('browser_close');
     return {
       browserPageJavaScript: true,
@@ -255,6 +292,7 @@ export async function checkBrowserRuntime(window, request) {
       browserRawCdpEvents: true,
       browserRuntimePagination: true,
       browserRuntimeCancellation: true,
+      taobaoOriginalBinaryStaging: true,
     };
   } finally {
     server.closeAllConnections();

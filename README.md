@@ -36,6 +36,8 @@ pnpm dev
 
 左侧 **技能** 可集中搜索、查看、新建、导入、编辑、启停和卸载本地技能，支持应用与工作区范围，修改同步到 Harness 的技能工具和会话菜单。详见 [技能管理](docs/skills.md)。
 
+淘宝发搜推（图文）技能使用专用 API 工具获取商品资料，复用 `imagen` 创作，自动完成原图上传、查重、发布和结果回查；任务检查点由 Rust 保存。固定流程不依赖 DOM 操作。接口与验证范围见 [淘宝搜推任务](docs/taobao-soutu.md)。
+
 会话右侧的 **开始 → 浏览器**可打开应用内网页；标签栏的 **＋** 可继续新建浏览器、终端或工作区页面。浏览器使用隔离的 Electron Chromium，支持地址输入、前进后退、刷新、多标签及收起保活。网页不接收应用 preload，也不能访问内部 Harness Host。当前站点 Cookie 与存储仅在本次应用运行期间保留。
 
 LLM 可通过 38 个会话浏览器工具操作同一可见页面，并检查 Network、Console、Cookie/存储、DOM/样式、源码/断点、性能/内存、设备模拟和网页弹窗。`browser_evaluate` 执行页面 JavaScript，`browser_cdp` 提供无方法白名单的原始 CDP 调用、事件和结果分页。`browser_image` 将商品原图保存为会话附件供 `imagen` 使用，`browser_upload_attachment` 将生成原图直接上传到观察到的文件控件；原生文件选择器仍可用。右键标签可随时接管。完整工具和用法见 [浏览器操作](docs/browser.md)。

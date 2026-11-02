@@ -4,6 +4,8 @@ mod images;
 pub use images::*;
 mod skills;
 pub use skills::*;
+mod soutu;
+pub use soutu::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -147,6 +149,16 @@ pub struct Method<P, R> {
 /// Type-generation input only. Method names and payloads originate in Rust.
 #[derive(JsonSchema)]
 pub struct CommerceProtocol {
+    #[serde(rename = "soutu.find")]
+    pub soutu_find: Method<SoutuOperation, Option<SoutuTask>>,
+    #[serde(rename = "soutu.create")]
+    pub soutu_create: Method<CreateSoutu, SoutuTask>,
+    #[serde(rename = "soutu.get")]
+    pub soutu_get: Method<SoutuKey, SoutuTask>,
+    #[serde(rename = "soutu.start")]
+    pub soutu_start: Method<StartSoutu, SoutuTask>,
+    #[serde(rename = "soutu.update")]
+    pub soutu_update: Method<UpdateSoutu, SoutuTask>,
     #[serde(rename = "skill.iconInfo")]
     pub skill_icon_info: Method<SkillPath, Option<SkillIcon>>,
     #[serde(rename = "skill.iconRead")]
