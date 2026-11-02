@@ -2,6 +2,9 @@ export type { CommerceProtocol } from './generated.js';
 export type {
   ImageProtocol,
   ImageModel,
+  CachedImageModel,
+  CacheImageCatalog,
+  ImageCatalogCache,
   ImagePreferences,
   SetImageModel,
   ImageReference,

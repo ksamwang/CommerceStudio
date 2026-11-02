@@ -145,6 +145,10 @@ pub struct Method<P, R> {
 /// Type-generation input only. Method names and payloads originate in Rust.
 #[derive(JsonSchema)]
 pub struct CommerceProtocol {
+    #[serde(rename = "image.catalogCache")]
+    pub image_catalog_cache: Method<Empty, Vec<ImageCatalogCache>>,
+    #[serde(rename = "image.cacheCatalog")]
+    pub image_cache_catalog: Method<CacheImageCatalog, ImageCatalogCache>,
     #[serde(rename = "image.preferences")]
     pub image_preferences: Method<Empty, ImagePreferences>,
     #[serde(rename = "image.select")]

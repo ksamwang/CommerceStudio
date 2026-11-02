@@ -1,6 +1,6 @@
-import { afterEach, expect, test } from 'vitest';
+import { afterEach, expect, test, vi } from 'vitest';
 import { createServer, type IncomingMessage } from 'node:http';
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { RustCoreClient } from '@commerce/core-client';
@@ -15,6 +15,7 @@ import { generateImages } from '../apps/commerce/src/image-provider.js';
 
 const cleanups: (() => Promise<unknown>)[] = [];
 afterEach(async () => {
+  vi.restoreAllMocks();
   for (const close of cleanups.splice(0).reverse()) await close();
 });
 const png = Buffer.from(
@@ -252,6 +253,7 @@ test('catalog reuses Harness configuration and stored credentials, paginates Gem
   };
   const before = JSON.stringify(settings);
   const ctx: any = {
+    commerceCore: await frameworkCore(),
     settings: { describe: () => [{ ns: 'llm-pi-ai', value: settings, revision: 1 }] },
     llm: {
       listConfigurableProviders: () => [
@@ -277,6 +279,90 @@ test('catalog reuses Harness configuration and stored credentials, paginates Gem
   settings.providers.gateway.apiKeyEnv = '';
   ctx.credentials.readRecord = async () => ({ kind: 'api-key', key: 'record-key' });
   expect((await configuredImageRoutes(ctx))[0]?.headers.authorization).toBe('Bearer record-key');
+});
+
+async function frameworkCore(dataDir?: string) {
+  const core = new RustCoreClient({
+    dataDir: dataDir ?? (await mkdtemp(join(tmpdir(), 'commerce-image-catalog-'))),
+    mode: 'framework',
+  });
+  cleanups.push(() => core.close());
+  return core;
+}
+
+test('catalog automatically discovers once, persists across Host/Rust restarts, and invalidates changed credentials', async () => {
+  let requests = 0;
+  let status = 200;
+  let models = [{ id: 'gpt-image-original' }];
+  const endpoint = await server(() => {
+    requests++;
+    return { status, value: { data: models } };
+  });
+  const dataDir = await mkdtemp(join(tmpdir(), 'commerce-image-catalog-'));
+  const core = await frameworkCore(dataDir);
+  const ctx: any = { commerceCore: core };
+  let routes = [route(endpoint)];
+  const directory = new ImageCatalogService(ctx);
+  directory.routes = async () => routes;
+  const initial = await Promise.all([directory.catalog(false), directory.catalog(false)]);
+  expect(initial.map((catalog) => catalog.models[0]?.model)).toEqual([
+    'gpt-image-original',
+    'gpt-image-original',
+  ]);
+  expect(requests).toBe(1);
+  const persisted = await readFile(join(dataDir, 'media', 'images.json'), 'utf8');
+  expect(persisted).not.toContain('mock-key');
+  expect(persisted).not.toContain(endpoint);
+  await core.close();
+  const restoredCore = await frameworkCore(dataDir);
+  const restored = new ImageCatalogService({ commerceCore: restoredCore } as any);
+  restored.routes = async () => routes;
+  expect((await restored.catalog(false)).models[0]?.model).toBe('gpt-image-original');
+  expect(requests).toBe(1);
+  routes[0]!.revision++;
+  await restored.catalog(false);
+  expect(requests).toBe(1); // Unrelated settings namespace revision is not a route change.
+  models = [{ id: 'gpt-image-replacement' }];
+  expect((await restored.catalog(true)).models.map((model) => model.model)).toEqual([
+    'gpt-image-replacement',
+  ]);
+  status = 503;
+  const failed = await restored.catalog(true);
+  expect(failed.models[0]?.model).toBe('gpt-image-replacement');
+  expect(failed.warnings).toHaveLength(1);
+  const beforeRetry = requests;
+  await restored.catalog(false);
+  expect(requests).toBe(beforeRetry); // Automatic callers back off; manual refresh can retry.
+  routes = [{ ...routes[0]!, headers: { authorization: 'Bearer changed-key' } }];
+  expect((await restored.catalog(false)).models).toEqual([]); // Never reuse another account's catalog.
+  status = 200;
+  expect((await restored.catalog(true)).models[0]?.model).toBe('gpt-image-replacement');
+  routes = [];
+  expect((await restored.catalog(false)).models).toEqual([]);
+});
+
+test('automatic catalog expiry and empty snapshots avoid repeated discovery and preserve last good data offline', async () => {
+  let requests = 0;
+  let status = 200;
+  let models: { id: string }[] = [];
+  const endpoint = await server(() => {
+    requests++;
+    return { status, value: { data: models } };
+  });
+  const directory = new ImageCatalogService({ commerceCore: await frameworkCore() } as any);
+  directory.routes = async () => [route(endpoint)];
+  expect((await directory.catalog(false)).models).toEqual([]);
+  await directory.catalog(false);
+  expect(requests).toBe(1);
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 25 * 3600_000);
+  models = [{ id: 'gpt-image-new' }];
+  expect((await directory.catalog(false)).models[0]?.model).toBe('gpt-image-new');
+  expect(requests).toBe(2);
+  clock.mockReturnValue(Date.now() + 25 * 3600_000);
+  status = 503;
+  const offline = await directory.catalog(false);
+  expect(offline.models[0]?.model).toBe('gpt-image-new');
+  expect(offline.warnings).toHaveLength(1);
 });
 
 test('framework jobs freeze selection, prefer session over default, preserve results, and reconcile interruptions after restart', async () => {

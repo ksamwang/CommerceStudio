@@ -82,7 +82,7 @@ void runDesktopHost(({ ctx }) => {
               api: 'openai-responses',
               baseURL: request.endpoint,
               apiKeyEnv: 'COMMERCE_IMAGE_TEST_KEY',
-              models: [{ id: 'text-existing' }, { id: 'gpt-image-future' }],
+              models: [{ id: 'text-existing' }],
             },
           },
         ]);
@@ -92,7 +92,6 @@ void runDesktopHost(({ ctx }) => {
           result: {
             configured: true,
             imageTool: Boolean(ctx.get('tools').get('imagen')),
-            catalog: await ctx.get('commerceImages').directory.catalog(true),
           },
         });
         return;

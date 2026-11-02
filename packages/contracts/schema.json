@@ -5,52 +5,60 @@
   "type": "object",
   "properties": {
     "core.health": {
-      "$ref": "#/$defs/Method7"
-    },
-    "image.cancel": {
-      "$ref": "#/$defs/Method5"
-    },
-    "image.claim": {
-      "$ref": "#/$defs/Method5"
-    },
-    "image.create": {
-      "$ref": "#/$defs/Method3"
-    },
-    "image.get": {
-      "$ref": "#/$defs/Method5"
-    },
-    "image.list": {
-      "$ref": "#/$defs/Method4"
-    },
-    "image.preferences": {
-      "$ref": "#/$defs/Method"
-    },
-    "image.select": {
-      "$ref": "#/$defs/Method2"
-    },
-    "image.settle": {
-      "$ref": "#/$defs/Method6"
-    },
-    "product.create": {
-      "$ref": "#/$defs/Method8"
-    },
-    "task.advance": {
-      "$ref": "#/$defs/Method10"
-    },
-    "task.approve": {
-      "$ref": "#/$defs/Method12"
-    },
-    "task.create": {
       "$ref": "#/$defs/Method9"
     },
-    "task.get": {
+    "image.cacheCatalog": {
+      "$ref": "#/$defs/Method2"
+    },
+    "image.cancel": {
+      "$ref": "#/$defs/Method7"
+    },
+    "image.catalogCache": {
+      "$ref": "#/$defs/Method"
+    },
+    "image.claim": {
+      "$ref": "#/$defs/Method7"
+    },
+    "image.create": {
+      "$ref": "#/$defs/Method5"
+    },
+    "image.get": {
+      "$ref": "#/$defs/Method7"
+    },
+    "image.list": {
+      "$ref": "#/$defs/Method6"
+    },
+    "image.preferences": {
+      "$ref": "#/$defs/Method3"
+    },
+    "image.select": {
+      "$ref": "#/$defs/Method4"
+    },
+    "image.settle": {
+      "$ref": "#/$defs/Method8"
+    },
+    "product.create": {
       "$ref": "#/$defs/Method10"
     },
-    "task.list": {
+    "task.advance": {
+      "$ref": "#/$defs/Method12"
+    },
+    "task.approve": {
+      "$ref": "#/$defs/Method14"
+    },
+    "task.create": {
       "$ref": "#/$defs/Method11"
+    },
+    "task.get": {
+      "$ref": "#/$defs/Method12"
+    },
+    "task.list": {
+      "$ref": "#/$defs/Method13"
     }
   },
   "required": [
+    "image.catalogCache",
+    "image.cacheCatalog",
     "image.preferences",
     "image.select",
     "image.create",
@@ -82,6 +90,50 @@
       "required": [
         "taskId",
         "expectedDraftHash"
+      ]
+    },
+    "CacheImageCatalog": {
+      "description": "Discovery metadata only. The fingerprint is opaque; never store credentials here.",
+      "type": "object",
+      "properties": {
+        "fingerprint": {
+          "type": "string"
+        },
+        "models": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CachedImageModel"
+          }
+        },
+        "provider": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "provider",
+        "fingerprint",
+        "models"
+      ]
+    },
+    "CachedImageModel": {
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "protocol": {
+          "$ref": "#/$defs/ImageProtocol"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "protocol",
+        "label"
       ]
     },
     "CreateImageJob": {
@@ -227,6 +279,24 @@
       "required": [
         "preview",
         "original"
+      ]
+    },
+    "ImageCatalogCache": {
+      "type": "object",
+      "properties": {
+        "catalog": {
+          "$ref": "#/$defs/CacheImageCatalog"
+        },
+        "checkedAt": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "catalog",
+        "checkedAt"
       ]
     },
     "ImageJob": {
@@ -646,7 +716,10 @@
           "$ref": "#/$defs/Empty"
         },
         "result": {
-          "$ref": "#/$defs/ImagePreferences"
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ImageCatalogCache"
+          }
         }
       },
       "required": [
@@ -655,6 +728,36 @@
       ]
     },
     "Method10": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/CreateProduct"
+        },
+        "result": {
+          "$ref": "#/$defs/Product"
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method11": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/CreateTask"
+        },
+        "result": {
+          "$ref": "#/$defs/ListingTask"
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method12": {
       "type": "object",
       "properties": {
         "params": {
@@ -669,7 +772,7 @@
         "result"
       ]
     },
-    "Method11": {
+    "Method13": {
       "type": "object",
       "properties": {
         "params": {
@@ -687,7 +790,7 @@
         "result"
       ]
     },
-    "Method12": {
+    "Method14": {
       "type": "object",
       "properties": {
         "params": {
@@ -706,6 +809,36 @@
       "type": "object",
       "properties": {
         "params": {
+          "$ref": "#/$defs/CacheImageCatalog"
+        },
+        "result": {
+          "$ref": "#/$defs/ImageCatalogCache"
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method3": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/Empty"
+        },
+        "result": {
+          "$ref": "#/$defs/ImagePreferences"
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method4": {
+      "type": "object",
+      "properties": {
+        "params": {
           "$ref": "#/$defs/SetImageModel"
         },
         "result": {
@@ -717,7 +850,7 @@
         "result"
       ]
     },
-    "Method3": {
+    "Method5": {
       "type": "object",
       "properties": {
         "params": {
@@ -732,7 +865,7 @@
         "result"
       ]
     },
-    "Method4": {
+    "Method6": {
       "type": "object",
       "properties": {
         "params": {
@@ -750,7 +883,7 @@
         "result"
       ]
     },
-    "Method5": {
+    "Method7": {
       "type": "object",
       "properties": {
         "params": {
@@ -765,7 +898,7 @@
         "result"
       ]
     },
-    "Method6": {
+    "Method8": {
       "type": "object",
       "properties": {
         "params": {
@@ -780,7 +913,7 @@
         "result"
       ]
     },
-    "Method7": {
+    "Method9": {
       "type": "object",
       "properties": {
         "params": {
@@ -788,36 +921,6 @@
         },
         "result": {
           "$ref": "#/$defs/Health"
-        }
-      },
-      "required": [
-        "params",
-        "result"
-      ]
-    },
-    "Method8": {
-      "type": "object",
-      "properties": {
-        "params": {
-          "$ref": "#/$defs/CreateProduct"
-        },
-        "result": {
-          "$ref": "#/$defs/Product"
-        }
-      },
-      "required": [
-        "params",
-        "result"
-      ]
-    },
-    "Method9": {
-      "type": "object",
-      "properties": {
-        "params": {
-          "$ref": "#/$defs/CreateTask"
-        },
-        "result": {
-          "$ref": "#/$defs/ListingTask"
         }
       },
       "required": [

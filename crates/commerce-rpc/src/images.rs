@@ -9,6 +9,8 @@ use std::{collections::BTreeMap, fs, path::PathBuf, time::SystemTime};
 struct State {
     preferences: ImagePreferences,
     jobs: BTreeMap<String, ImageJob>,
+    #[serde(default)]
+    catalogs: BTreeMap<String, ImageCatalogCache>,
 }
 
 pub struct Images {
@@ -100,6 +102,34 @@ impl Images {
     pub fn dispatch(&mut self, method: &str, value: Value) -> Result<Value, Value> {
         let mut state = self.state.clone();
         let result = match method {
+            "image.catalogCache" => return Ok(json!(state.catalogs.values().collect::<Vec<_>>())),
+            "image.cacheCatalog" => {
+                let catalog: CacheImageCatalog = super::params(value)?;
+                require(
+                    !catalog.provider.trim().is_empty() && catalog.provider.len() <= 256,
+                    "无效的生图提供商。",
+                )?;
+                require(
+                    catalog.fingerprint.len() == 64
+                        && catalog.fingerprint.bytes().all(|b| b.is_ascii_hexdigit()),
+                    "无效的模型目录指纹。",
+                )?;
+                for model in &catalog.models {
+                    valid_selection(&ImageModel {
+                        provider: catalog.provider.clone(),
+                        model: model.model.clone(),
+                        protocol: model.protocol.clone(),
+                    })?;
+                }
+                let cached = ImageCatalogCache {
+                    catalog,
+                    checked_at: now(),
+                };
+                state
+                    .catalogs
+                    .insert(cached.catalog.provider.clone(), cached.clone());
+                json!(cached)
+            }
             "image.preferences" => return Ok(json!(state.preferences)),
             "image.select" => {
                 let request: SetImageModel = super::params(value)?;

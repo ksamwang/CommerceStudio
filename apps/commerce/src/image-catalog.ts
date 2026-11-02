@@ -1,8 +1,15 @@
 import type { Context } from '@deepseek-ai/cordis';
+import { createHash } from 'node:crypto';
 import { credentialRef, credentialKey, isCredentialKeySegment } from '@deepseek-ai/dsh-credentials';
 import type {} from '@deepseek-ai/dsh-settings';
 import type {} from '@deepseek-ai/dsh-llm';
-import type { ImageModel, ImageProtocol } from '@commerce/contracts';
+import type {
+  ImageCatalogCache,
+  CachedImageModel,
+  ImageModel,
+  ImageProtocol,
+} from '@commerce/contracts';
+import type {} from '@commerce/harness-integration/framework';
 
 export interface ImageRoute {
   provider: string;
@@ -176,8 +183,87 @@ export class ProviderHTTPError extends Error {
 }
 
 export class ImageCatalogService {
-  private readonly cache = new Map<string, { revision: number; entries: ImageCatalogEntry[] }>();
+  private readonly cache = new Map<string, ImageCatalogCache>();
+  private readonly pending = new Map<string, Promise<ImageCatalogCache>>();
+  private readonly failures = new Map<string, number>();
+  private restored: Promise<void> | undefined;
   constructor(private readonly ctx: Context) {}
+  private restore() {
+    return (this.restored ??= this.ctx.commerceCore
+      .request('image.catalogCache', {})
+      .then((values) => {
+        for (const value of values) this.cache.set(value.catalog.provider, value);
+      })
+      .catch((error: unknown) => {
+        this.restored = undefined;
+        throw error;
+      }));
+  }
+  private fingerprint(route: ImageRoute) {
+    // Persist only a digest, never endpoint headers or resolved credentials.
+    // Settings revisions cover the whole namespace and need not survive restart.
+    return createHash('sha256')
+      .update(
+        JSON.stringify({
+          endpoint: route.endpoint,
+          api: route.api,
+          headers: Object.entries(route.headers).sort(([a], [b]) => a.localeCompare(b)),
+          models: route.models,
+        }),
+      )
+      .digest('hex');
+  }
+  private discover(route: ImageRoute, fingerprint: string): Promise<ImageCatalogCache> {
+    const key = `${route.provider}/${fingerprint}`;
+    const pending = this.pending.get(key);
+    if (pending) return pending;
+    const request = (async () => {
+      let pageToken = '';
+      const models = new Map<string, CachedImageModel>();
+      // Bound the complete paginated discovery, not just individual pages.
+      const signal = AbortSignal.timeout(15000);
+      for (let page = 0; page < 100; page++) {
+        const url = new URL(endpointURL(route.endpoint, 'models'));
+        if (pageToken) url.searchParams.set('pageToken', pageToken);
+        const payload = await readProviderJSON(
+          await fetch(url, { headers: route.headers, signal }),
+          4_000_000,
+        );
+        const list = Array.isArray(payload.data)
+          ? payload.data
+          : Array.isArray(payload.models)
+            ? payload.models
+            : Object.values(object(payload.models));
+        for (const info of list) {
+          const id = info?.id ?? info?.name;
+          if (typeof id !== 'string') continue;
+          const protocol = identifyImageModel(id, info, routeProtocol(route) !== 'openai_images');
+          if (protocol) {
+            const model = id.replace(/^models\//, '');
+            models.set(model, { model, protocol, label: info.displayName ?? info.name ?? id });
+          }
+        }
+        pageToken = typeof payload.nextPageToken === 'string' ? payload.nextPageToken : '';
+        if (!pageToken) break;
+        if (page === 99) throw new Error('模型分页过多。');
+      }
+      const cached = await this.ctx.commerceCore.request('image.cacheCatalog', {
+        provider: route.provider,
+        fingerprint,
+        models: [...models.values()],
+      });
+      this.cache.set(route.provider, cached);
+      this.failures.delete(key);
+      return cached;
+    })()
+      .catch((error: unknown) => {
+        this.failures.set(key, Date.now());
+        throw error;
+      })
+      .finally(() => this.pending.delete(key));
+    this.pending.set(key, request);
+    return request;
+  }
   async routes() {
     return configuredImageRoutes(this.ctx);
   }
@@ -187,6 +273,7 @@ export class ImageCatalogService {
     return route;
   }
   async catalog(refresh: boolean): Promise<ImageCatalog> {
+    await this.restore();
     const routes = await this.routes();
     const result: ImageCatalog = {
       providers: routes.map((r) => ({ id: r.provider, name: r.name, protocol: routeProtocol(r) })),
@@ -209,44 +296,30 @@ export class ImageCatalogService {
             });
         };
         for (const model of route.models) add(model.id, model, 'configured');
-        const cached = this.cache.get(route.provider);
-        if (cached?.revision === route.revision)
-          for (const entry of cached.entries) entries.set(entry.model, entry);
-        if (refresh) {
+        const fingerprint = this.fingerprint(route);
+        const key = `${route.provider}/${fingerprint}`;
+        let cached = this.cache.get(route.provider);
+        if (cached?.catalog.fingerprint !== fingerprint) cached = undefined;
+        const failedAt = this.failures.get(key);
+        const retryLater = failedAt !== undefined && Date.now() - failedAt < 60_000;
+        const warn = () =>
+          result.warnings.push(
+            `${route.name}：未能更新模型列表${cached ? '，已保留最近成功结果' : ''}；请检查提供商地址或凭据，稍后可重新识别。`,
+          );
+        // Restore on startup. A cold/expired/config-changed provider discovers itself;
+        // fresh snapshots (including an empty list) avoid repeated startup requests.
+        if (
+          refresh ||
+          ((!cached || Date.now() - cached.checkedAt * 1000 >= 86_400_000) && !retryLater)
+        ) {
           try {
-            let pageToken = '';
-            const discovered: ImageCatalogEntry[] = [];
-            for (let page = 0; page < 100; page++) {
-              const url = new URL(endpointURL(route.endpoint, 'models'));
-              if (pageToken) url.searchParams.set('pageToken', pageToken);
-              const payload = await readProviderJSON(
-                await fetch(url, { headers: route.headers, signal: AbortSignal.timeout(15000) }),
-                4_000_000,
-              );
-              const list = Array.isArray(payload.data)
-                ? payload.data
-                : Array.isArray(payload.models)
-                  ? payload.models
-                  : Object.values(object(payload.models));
-              for (const info of list) {
-                const id = info?.id ?? info?.name;
-                if (typeof id === 'string') {
-                  add(id, info, 'discovered');
-                  const entry = entries.get(id.replace(/^models\//, ''));
-                  if (entry) discovered.push(entry);
-                }
-              }
-              pageToken = typeof payload.nextPageToken === 'string' ? payload.nextPageToken : '';
-              if (!pageToken) break;
-              if (page === 99) throw new Error('模型分页过多。');
-            }
-            this.cache.set(route.provider, { revision: route.revision, entries: discovered });
+            cached = await this.discover(route, fingerprint);
           } catch {
-            result.warnings.push(
-              `${route.name}：未能读取模型列表，可检查提供商地址/凭据，或手动指定模型 ID 和协议。`,
-            );
+            warn();
           }
-        }
+        } else if (retryLater) warn();
+        for (const model of cached?.catalog.models ?? [])
+          entries.set(model.model, { ...model, provider: route.provider, source: 'discovered' });
         result.models.push(...entries.values());
       }),
     );

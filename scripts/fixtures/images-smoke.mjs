@@ -6,7 +6,17 @@ import { nativeImage, nativeTheme } from 'electron';
 /** Real Harness Agent loop + native image presentation. Only provider responses are mocked. */
 export async function checkImages(window, request, { waitFor, screenshot }) {
   const evaluate = (source) => window.webContents.executeJavaScript(source, true);
+  const until = async (read, predicate, message) => {
+    const end = Date.now() + 15000;
+    while (true) {
+      const value = await read();
+      if (predicate(value)) return value;
+      assert(Date.now() < end, message);
+      await delay(100);
+    }
+  };
   const calls = [];
+  let modelRequests = 0;
   const image = nativeImage
     .createFromBitmap(
       Buffer.from([30, 100, 210, 255, 80, 200, 30, 255, 30, 100, 210, 255, 80, 200, 30, 255]),
@@ -18,6 +28,7 @@ export async function checkImages(window, request, { waitFor, screenshot }) {
     assert.equal(req.headers.authorization, 'Bearer commerce-mock-only');
     res.setHeader('content-type', 'application/json');
     if (req.url === '/v1/models') {
+      modelRequests++;
       res.end(
         JSON.stringify({
           data: [{ id: 'gpt-image-future' }, { id: 'vision-only', input_modalities: ['image'] }],
@@ -42,7 +53,11 @@ export async function checkImages(window, request, { waitFor, screenshot }) {
       endpoint: `http://127.0.0.1:${http.address().port}/v1`,
     });
     assert(configured.imageTool);
-    assert(configured.catalog.models.some((model) => model.model === 'gpt-image-future'));
+    await until(
+      async () => modelRequests,
+      (count) => count === 1,
+      'Provider configuration triggers automatic discovery before opening the menu',
+    );
     await waitFor(
       'Boolean(document.querySelector("button[aria-label=生图模型]"))',
       'Image model trigger',
@@ -56,10 +71,9 @@ export async function checkImages(window, request, { waitFor, screenshot }) {
       'Boolean(document.querySelector(".commerce-image-menu"))',
       'Native image model menu',
     );
-    await evaluate('document.querySelector("button[aria-label=识别生图模型]").click()');
     await waitFor(
       '[...document.querySelectorAll(".commerce-image-option")].some(o=>o.textContent.includes("gpt-image-future"))',
-      'Supplier image model discovery',
+      'Automatic supplier image model discovery without refresh',
     );
     assert.equal(
       await evaluate(
@@ -71,6 +85,7 @@ export async function checkImages(window, request, { waitFor, screenshot }) {
       '!document.querySelector("button[aria-label=识别生图模型]").disabled',
       'Image discovery settled',
     );
+    assert.equal(modelRequests, 1, 'One automatic discovery despite settings/adapter events');
     await screenshot('-image-model-menu');
     const lightMenuColor = await evaluate(
       'getComputedStyle(document.querySelector(".commerce-image-menu")).color',
@@ -100,15 +115,6 @@ export async function checkImages(window, request, { waitFor, screenshot }) {
     await evaluate(
       'document.querySelector("input[aria-label=搜索生图模型]").dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}))',
     );
-    const until = async (read, predicate, message) => {
-      const end = Date.now() + 15000;
-      while (true) {
-        const value = await read();
-        if (predicate(value)) return value;
-        assert(Date.now() < end, message);
-        await delay(100);
-      }
-    };
     await until(
       () => request('image-preferences', { sessionId }),
       (p) => p.sessions[sessionId],
@@ -299,6 +305,12 @@ export async function checkImages(window, request, { waitFor, screenshot }) {
       '[...document.querySelectorAll(".commerce-imagen-result img")].every(img=>img.complete && img.naturalWidth===256)',
       'Persisted attachments reload',
     );
+    await evaluate('document.querySelector("button[aria-label=生图模型]").click()');
+    await waitFor(
+      '[...document.querySelectorAll(".commerce-image-option")].some(o=>o.textContent.includes("gpt-image-future"))',
+      'Image model catalog restored after renderer reload without refresh',
+    );
+    assert.equal(modelRequests, 1, 'Reload reuses cached discovery');
     const transcript = await request('image-transcript', { sessionId });
     assert(
       transcript.some(
@@ -311,6 +323,8 @@ export async function checkImages(window, request, { waitFor, screenshot }) {
     assert.equal(calls.length, 5, 'One submission per intentional image request');
     return {
       imageModelDiscovery: true,
+      imageAutomaticDiscovery: true,
+      imageCachedDiscovery: true,
       imageSessionSelection: true,
       imageNativeModelMenu: true,
       imageModelKeyboardSearch: true,

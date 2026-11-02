@@ -18,6 +18,30 @@ pub struct ImageModel {
     pub protocol: ImageProtocol,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CachedImageModel {
+    pub model: String,
+    pub protocol: ImageProtocol,
+    pub label: String,
+}
+
+/// Discovery metadata only. The fingerprint is opaque; never store credentials here.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CacheImageCatalog {
+    pub provider: String,
+    pub fingerprint: String,
+    pub models: Vec<CachedImageModel>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ImageCatalogCache {
+    pub catalog: CacheImageCatalog,
+    pub checked_at: u64,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ImagePreferences {

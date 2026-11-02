@@ -1,5 +1,5 @@
 import type { Context } from '@deepseek-ai/cordis';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   IconCheckOutlineRegular,
@@ -48,6 +48,7 @@ const identity = (model: ImageModel) =>
 interface ImageModelActions {
   load(refresh: boolean): Promise<{ preferences: ImagePreferences; catalog: ImageCatalog }>;
   select(request: SetImageModel): Promise<ImagePreferences>;
+  watch(listener: () => void): () => void;
 }
 
 /** Keep image outputs visible when Harness folds the completed tool process. */
@@ -90,6 +91,9 @@ function ImageModelControl({
   const [preferences, setPreferences] = useState<ImagePreferences>({ sessions: {} });
   const [catalog, setCatalog] = useState<ImageCatalog>({ providers: [], models: [], warnings: [] });
   const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const loadVersion = useRef(0);
+  const preferenceVersion = useRef(0);
   const [error, setError] = useState('');
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
@@ -112,24 +116,41 @@ function ImageModelControl({
   useEffect(() => {
     if (open) searchRef.current?.focus();
   }, [open]);
-  useEffect(() => {
-    let active = true;
-    void actions.load(false).then(
-      (value) => {
-        if (active) {
-          setPreferences(value.preferences);
+  const load = useCallback(
+    async (refresh: boolean) => {
+      const version = ++loadVersion.current;
+      const selectionVersion = preferenceVersion.current;
+      setLoading(true);
+      setError('');
+      try {
+        const value = await actions.load(refresh);
+        if (version === loadVersion.current) {
+          if (selectionVersion === preferenceVersion.current) setPreferences(value.preferences);
           setCatalog(value.catalog);
         }
-      },
-      (error: unknown) => {
-        if (active) setError(String(error));
-      },
-    );
+      } catch (error) {
+        if (version === loadVersion.current) setError(String(error));
+      } finally {
+        if (version === loadVersion.current) setLoading(false);
+      }
+    },
+    [actions],
+  );
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const unwatch = actions.watch(() => {
+      clearTimeout(timer);
+      timer = setTimeout(() => void load(false), 150);
+    });
+    void load(false);
     return () => {
-      active = false;
+      loadVersion.current++;
+      clearTimeout(timer);
+      unwatch();
     };
-  }, [actions]);
+  }, [actions, load]);
   const run = async (operation: () => Promise<void>) => {
+    preferenceVersion.current++;
     setBusy(true);
     setError('');
     try {
@@ -137,6 +158,7 @@ function ImageModelControl({
     } catch (error) {
       setError(error instanceof Error ? error.message : String(error));
     } finally {
+      preferenceVersion.current++;
       setBusy(false);
     }
   };
@@ -189,11 +211,12 @@ function ImageModelControl({
           aria-haspopup="dialog"
           aria-expanded={open}
           aria-controls={open ? id : undefined}
-          aria-busy={busy}
+          aria-busy={busy || loading}
           onClick={() => {
             setQuery('');
             setActive(0);
             setOpen(!open);
+            if (!open) void load(false);
           }}
           onKeyDown={(event) => {
             if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -234,17 +257,9 @@ function ImageModelControl({
                 <button
                   type="button"
                   aria-label="识别生图模型"
-                  disabled={busy}
+                  disabled={busy || loading}
                   className="commerce-image-icon-button"
-                  onClick={() =>
-                    void run(async () => {
-                      const value = await actions.load(true);
-                      setCatalog(value.catalog);
-                      setPreferences(value.preferences);
-                      if (!value.catalog.models.length)
-                        setError(value.catalog.warnings.join('；') || '现有提供商未返回生图模型。');
-                    })
-                  }
+                  onClick={() => void load(true)}
                 >
                   <IconRefreshOutlineRegular size={14} />
                 </button>
@@ -289,7 +304,7 @@ function ImageModelControl({
               id={`${id}-models`}
               role="listbox"
               aria-label="可用生图模型"
-              aria-busy={busy}
+              aria-busy={busy || loading}
             >
               {[...groups].map(([provider, entries]) => (
                 <MenuGroup
@@ -319,7 +334,11 @@ function ImageModelControl({
               ))}
               {!visible.length && (
                 <p className="commerce-image-empty">
-                  {query ? '没有匹配的模型' : '暂无生图模型，点击右上角刷新识别'}
+                  {loading
+                    ? '正在识别生图模型…'
+                    : query
+                      ? '没有匹配的模型'
+                      : '现有提供商未返回生图模型'}
                 </p>
               )}
             </div>
@@ -391,6 +410,15 @@ export function mountImages(ctx: Context) {
     ),
   );
   const remote = ctx.remote.commerceImages;
+  const listeners = new Set<() => void>();
+  const changed = () => {
+    for (const listener of listeners) listener();
+  };
+  ctx.remote.$on('settings/document-updated', changed);
+  ctx.remote.$on('credentials/record-updated', changed);
+  ctx.remote.$on('credentials/reference-updated', changed);
+  ctx.remote.$on('llm/adapters-updated', changed);
+  ctx.on('connection/reset', changed);
   const controls = new Map<string, ImageModelActions>();
   const actionsFor = (sessionId: string) => {
     let actions = controls.get(sessionId);
@@ -404,6 +432,12 @@ export function mountImages(ctx: Context) {
           return { preferences, catalog };
         },
         select: (request) => remote.select(request).then(unwrap),
+        watch: (listener) => {
+          listeners.add(listener);
+          return () => {
+            listeners.delete(listener);
+          };
+        },
       };
       controls.set(sessionId, actions);
     }

@@ -11,23 +11,25 @@ export type SubmissionStatus = "accepted" | "processing" | "published" | "reject
  * Type-generation input only. Method names and payloads originate in Rust.
  */
 export interface CommerceProtocol {
-  "core.health": Method7;
-  "image.cancel": Method5;
-  "image.claim": Method5;
-  "image.create": Method3;
-  "image.get": Method5;
-  "image.list": Method4;
-  "image.preferences": Method;
-  "image.select": Method2;
-  "image.settle": Method6;
-  "product.create": Method8;
-  "task.advance": Method10;
-  "task.approve": Method12;
-  "task.create": Method9;
-  "task.get": Method10;
-  "task.list": Method11;
+  "core.health": Method9;
+  "image.cacheCatalog": Method2;
+  "image.cancel": Method7;
+  "image.catalogCache": Method;
+  "image.claim": Method7;
+  "image.create": Method5;
+  "image.get": Method7;
+  "image.list": Method6;
+  "image.preferences": Method3;
+  "image.select": Method4;
+  "image.settle": Method8;
+  "product.create": Method10;
+  "task.advance": Method12;
+  "task.approve": Method14;
+  "task.create": Method11;
+  "task.get": Method12;
+  "task.list": Method13;
 }
-export interface Method7 {
+export interface Method9 {
   params: Empty;
   result: Health;
 }
@@ -38,7 +40,28 @@ export interface Health {
   mode: string;
   protocolVersion: number;
 }
-export interface Method5 {
+export interface Method2 {
+  params: CacheImageCatalog;
+  result: ImageCatalogCache;
+}
+/**
+ * Discovery metadata only. The fingerprint is opaque; never store credentials here.
+ */
+export interface CacheImageCatalog {
+  fingerprint: string;
+  models: CachedImageModel[];
+  provider: string;
+}
+export interface CachedImageModel {
+  label: string;
+  model: string;
+  protocol: ImageProtocol;
+}
+export interface ImageCatalogCache {
+  catalog: CacheImageCatalog;
+  checkedAt: number;
+}
+export interface Method7 {
   params: ImageJobKey;
   result: ImageJob;
 }
@@ -104,11 +127,15 @@ export interface ImageModel {
   protocol: ImageProtocol;
   provider: string;
 }
-export interface Method3 {
+export interface Method {
+  params: Empty;
+  result: ImageCatalogCache[];
+}
+export interface Method5 {
   params: CreateImageJob;
   result: ImageJob;
 }
-export interface Method4 {
+export interface Method6 {
   params: ImageSession;
   result: ImageJob[];
 }
@@ -117,7 +144,7 @@ export interface ImageSession {
   offset?: number | null;
   sessionId: string;
 }
-export interface Method {
+export interface Method3 {
   params: Empty;
   result: ImagePreferences;
 }
@@ -127,7 +154,7 @@ export interface ImagePreferences {
     [k: string]: ImageModel;
   };
 }
-export interface Method2 {
+export interface Method4 {
   params: SetImageModel;
   result: ImagePreferences;
 }
@@ -141,7 +168,7 @@ export interface SetImageModel {
    */
   sessionId?: string | null;
 }
-export interface Method6 {
+export interface Method8 {
   params: SettleImageJob;
   result: ImageJob;
 }
@@ -153,7 +180,7 @@ export interface SettleImageJob {
   sessionId: string;
   status: ImageJobStatus;
 }
-export interface Method8 {
+export interface Method10 {
   params: CreateProduct;
   result: Product;
 }
@@ -172,7 +199,7 @@ export interface Product {
   revision: number;
   sku: string;
 }
-export interface Method10 {
+export interface Method12 {
   params: TaskId;
   result: ListingTask;
 }
@@ -217,7 +244,7 @@ export interface Submission {
   platform: string;
   status: SubmissionStatus;
 }
-export interface Method12 {
+export interface Method14 {
   params: ApproveTask;
   result: ListingTask;
 }
@@ -225,7 +252,7 @@ export interface ApproveTask {
   expectedDraftHash: string;
   taskId: string;
 }
-export interface Method9 {
+export interface Method11 {
   params: CreateTask;
   result: ListingTask;
 }
@@ -233,7 +260,7 @@ export interface CreateTask {
   productId: string;
   storeId: string;
 }
-export interface Method11 {
+export interface Method13 {
   params: Empty;
   result: ListingTask[];
 }
