@@ -879,7 +879,7 @@ export function mountSkills(ctx: Context) {
   ctx.slots.inject('sidebar.panellist', () =>
     ctx.slots.register(
       { name: 'sidebar.panellist', id: PANEL, order: -90, label: () => '技能' },
-      () => <IconSkillOutlineRegular size={22} />,
+      ({ size }) => <IconSkillOutlineRegular size={size} />,
     ),
   );
 }

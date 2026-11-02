@@ -160,11 +160,11 @@ function Workbench(props: WorkbenchProps) {
     </main>
   );
 }
-function FolderIcon() {
+function FolderIcon({ size = 22 }: { size?: number }) {
   return (
     <svg
-      width="22"
-      height="22"
+      width={size}
+      height={size}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
