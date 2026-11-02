@@ -3,14 +3,22 @@ import { fork, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { realpath, stat } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { dirname, delimiter, join, resolve } from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import type { DesktopSelection } from '@commerce/contracts';
 import { DesktopBrowserGuests } from './browser-guests.js';
 import { ExtensionBrowser } from './extension-browser.js';
 
-const root = fileURLToPath(new URL('../../../', import.meta.url));
-const stateDir = resolve(process.env.COMMERCE_HARNESS_HOME ?? join(root, '.harness'));
+const require = createRequire(import.meta.url);
+const root = app.isPackaged
+  ? app.getAppPath()
+  : fileURLToPath(new URL('../../../', import.meta.url));
+const runtimeDir = join(process.resourcesPath, 'runtime');
+const stateDir = resolve(
+  process.env.COMMERCE_HARNESS_HOME ??
+    (app.isPackaged ? join(app.getPath('appData'), 'CommerceStudio') : join(root, '.harness')),
+);
 mkdirSync(join(stateDir, 'electron'), { recursive: true });
 app.setPath('userData', join(stateDir, 'electron'));
 app.setName('CommerceStudio');
@@ -63,15 +71,27 @@ function requestSkill(
 
 const redact = (value: string) => value.replace(/([?&]token=)[^\s&]+/g, '$1[redacted]');
 async function startHost(): Promise<string> {
-  const node = process.env.COMMERCE_NODE_BIN;
+  const node = app.isPackaged ? join(runtimeDir, 'node.exe') : process.env.COMMERCE_NODE_BIN;
   if (!node) throw new Error('请通过 pnpm start 启动桌面应用。');
-  host = fork(join(root, 'apps/commerce/dist/desktop-host.js'), [], {
+  const entry = app.isPackaged
+    ? join(dirname(require.resolve('@commerce/app/package.json')), 'dist/desktop-host.js')
+    : join(root, 'apps/commerce/dist/desktop-host.js');
+  host = fork(entry, [], {
     execPath: node,
-    cwd: root,
+    cwd: app.isPackaged ? stateDir : root,
     windowsHide: true,
     stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
     env: {
       ...process.env,
+      ...(app.isPackaged
+        ? {
+            COMMERCE_HARNESS_HOME: stateDir,
+            COMMERCE_DATA_DIR: process.env.COMMERCE_DATA_DIR ?? join(stateDir, 'application-data'),
+            COMMERCE_CORE_BIN: join(runtimeDir, 'commerce-rpc.exe'),
+            PATH: runtimeDir + delimiter + (process.env.PATH ?? ''),
+            npm_config_manage_package_manager_versions: 'false',
+          }
+        : {}),
       COMMERCE_DOCUMENTS_DIR: process.env.COMMERCE_DOCUMENTS_DIR ?? app.getPath('documents'),
       DSH_TELEMETRY_DISABLED: '1',
     },
@@ -320,7 +340,10 @@ export const desktopReady = !primaryInstance
         console.log('[CommerceStudio] Desktop Host ready.');
         window = new BrowserWindow({
           title: 'CommerceStudio',
-          icon: join(root, 'assets/brand/commerce-studio-app-icon.png'),
+          icon: join(
+            app.isPackaged ? process.resourcesPath : join(root, 'assets'),
+            'brand/commerce-studio-app-icon.png',
+          ),
           width: 1360,
           height: 900,
           minWidth: 1000,

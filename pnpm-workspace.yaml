@@ -6,6 +6,7 @@ overrides:
   '@opentelemetry/api': 1.9.1
 
 allowBuilds:
+  electron-winstaller: false
   electron: true
   esbuild: true
   '@deepseek-ai/dsh-subprocess-local': true

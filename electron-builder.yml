@@ -1,0 +1,54 @@
+appId: commercestudio.desktop
+productName: CommerceStudio
+copyright: Copyright © 2026 CommerceStudio
+directories:
+  app: .packaging/launcher
+  output: release
+  buildResources: build
+electronVersion: 44.7.0
+asar: false
+# Native modules run in our Node Host, not Electron. Keep their Node 24 ABI.
+npmRebuild: false
+nodeGypRebuild: false
+files:
+  - main.mjs
+  - package.json
+extraResources:
+  # Node extracts this full tree, avoiding NSIS's Windows path-length limit.
+  - from: .packaging/application.tar.gz
+    to: application.tar.gz
+  - from: .packaging/install-runtime.cjs
+    to: install-runtime.cjs
+  - from: .packaging/runtime
+    to: runtime
+  - from: scripts/install-browser-native.mjs
+    to: install-browser-native.mjs
+  - from: extensions/chrome
+    to: extensions/chrome
+  - from: assets/brand
+    to: brand
+    filter: ['*.ico', '*.png']
+  - from: THIRD_PARTY_NOTICES.md
+    to: THIRD_PARTY_NOTICES.md
+  - from: docs/browser-extension-install.md
+    to: extensions/README.md
+win:
+  icon: assets/brand/commerce-studio-app-icon.ico
+  executableName: CommerceStudio
+  target:
+    - target: nsis
+      arch: [x64]
+nsis:
+  artifactName: CommerceStudio-${version}-${arch}-Setup.${ext}
+  include: build/installer.nsh
+  oneClick: false
+  perMachine: false
+  allowElevation: false
+  allowToChangeInstallationDirectory: true
+  deleteAppDataOnUninstall: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  runAfterFinish: true
+  installerLanguages: [zh_CN, en_US]
+  displayLanguageSelector: true
+publish: null

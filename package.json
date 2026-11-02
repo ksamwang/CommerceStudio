@@ -25,6 +25,10 @@
     "demo": "pnpm build && node scripts/demo.mjs",
     "dev": "pnpm build && node scripts/desktop.mjs",
     "start": "node scripts/desktop.mjs",
+    "package:win": "node scripts/package-windows.mjs",
+    "package:win:dir": "node scripts/package-windows.mjs --dir",
+    "check:package:win": "node scripts/check-windows-package.mjs",
+    "check:installer:win": "node scripts/check-windows-installer.mjs",
     "harness": "pnpm dev",
     "check:framework": "node scripts/check-framework.mjs",
     "check:desktop": "node scripts/check-desktop.mjs",
@@ -36,8 +40,12 @@
     "@commerce/harness-integration": "workspace:*",
     "@resvg/resvg-js": "2.6.2",
     "@types/node": "24.19.2",
+    "electron-builder": "26.18.0",
+    "esbuild": "0.27.4",
     "json-schema-to-typescript": "16.0.0",
+    "pnpm": "11.25.0",
     "prettier": "3.9.10",
+    "tar": "7.5.22",
     "typescript": "6.0.3",
     "vitest": "5.0.5"
   }

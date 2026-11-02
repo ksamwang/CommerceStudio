@@ -10,6 +10,19 @@
 - Node.js 24.11+，pnpm 11.25.0。
 - Harness 固定为 `0.2.1-rc.5`；`Cargo.lock` 与 `pnpm-lock.yaml` 锁定依赖。
 
+## Windows 安装包
+
+在 Windows x64、官方 Node 24.18.0 和上述 Rust 工具链环境中运行：
+
+```powershell
+pnpm install --frozen-lockfile
+pnpm package:win             # 生成 NSIS 安装包、扩展 ZIP 与校验值
+pnpm package:win:dir         # 仅生成可运行目录
+pnpm check:package:win       # 使用隔离目录验证实际打包产物
+```
+
+产物位于 `release/`。安装后自带 Node、pnpm、Harness 和 Rust，无需源码或开发工具。详细路径、升级和打包说明见 [Windows 打包](docs/windows-packaging.md)。
+
 ## 启动框架
 
 ```powershell
@@ -38,7 +51,7 @@ pnpm check:desktop                   # 真实 Electron、工作台、原生文�
 
 目前 `pnpm dev` 在启动前构建一次，修改源码后需重启。首次启动会下载固定版本的 Electron 开发运行时，也可以提前执行 `pnpm --filter @commerce/desktop runtime:install`。Linux 图形测试需要显示服务，CI 使用 `xvfb-run`。
 
-当前交付是桌面开发版，仍依赖系统 Node.js 24 和构建后的 Rust 可执行文件。独立安装包、运行时随包分发、签名和自动更新尚未实现；它们是后续桌面框架工作。
+开发启动依赖系统 Node.js 24 和构建后的 Rust 可执行文件；Windows 安装包自带运行时。目前尚未配置代码签名和自动更新。
 
 ## 连接用户 Chrome / Edge
 
@@ -55,11 +68,13 @@ Windows 通信组件安装在 `%USERPROFILE%\.commercestudio\browser-native`，�
 
 连接失败时运行 `pnpm browser:doctor`（Edge 使用 `pnpm browser:doctor --edge`）。它检查当前用户的 32/64 位注册、清单、扩展 ID 和可执行文件，并启动通信组件验证桌面应用握手；仅检查安装可加 `--registration-only`。自检不代替实际浏览器连接验证，扩展弹窗保留原始错误并显示处理方法。
 
-`pnpm browser:uninstall` 移除本机通信注册；扩展本身在浏览器扩展页移除。当前提供源码扩展和本机安装脚本，尚未发布扩展商店或独立桌面安装包。Chrome 内部页、扩展页等受浏览器限制的页面不保证可操作。外部下载使用浏览器配置的目录，下载列表属于该浏览器配置文件；详细差异见 [浏览器操作](docs/browser.md)。
+`pnpm browser:uninstall` 移除本机通信注册；扩展本身在浏览器扩展页移除。Windows 安装包会自动注册通信组件并附带扩展目录；扩展尚未发布到商店，仍由用户在浏览器中加载。Chrome 内部页、扩展页等受浏览器限制的页面不保证可操作。外部下载使用浏览器配置的目录，下载列表属于该浏览器配置文件；详细差异见 [浏览器操作](docs/browser.md)。
 
 `pnpm check:extension` 使用独立 Chromium 配置文件、真实 Rust 通信组件和真实 Harness 工具验证链路，不读取个人 Chrome 配置。可通过 `COMMERCE_CHROME_BIN` 指定支持加载本地扩展的 Chromium / Chrome for Testing。
 
 ## 配置与数据
+
+Windows 安装版的配置、会话、技能和 Electron 状态位于 `%APPDATA%\CommerceStudio`，Rust 数据位于其中的 `application-data` 子目录。程序升级和默认卸载保留这些数据。开发版与安装版的数据目录相互独立，不自动迁移。
 
 默认 Harness home 是项目内 `.harness/`，不修改个人 Harness 配置。模型设置由 Harness 保存到 commerce profile，API Key 由其凭据提供方管理，会话由其存储管理，重启保留。
 

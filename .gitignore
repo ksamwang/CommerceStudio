@@ -10,4 +10,6 @@ dist/
 coverage/
 test-results/
 playwright-report/
+/release/
+/.packaging/
 *.log
