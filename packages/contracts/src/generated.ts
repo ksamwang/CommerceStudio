@@ -346,7 +346,7 @@ export interface CreateSoutu {
   operationKey: string;
   product: SoutuProduct;
   references: ImageReference[];
-  rules: SoutuRules;
+  rules?: SoutuRules | null;
   sessionId: string;
 }
 export interface SoutuBinding {
@@ -354,13 +354,13 @@ export interface SoutuBinding {
   generation?: string | null;
 }
 export interface SoutuProduct {
-  attributes: unknown;
+  attributes?: unknown;
   detailImages: string[];
-  item: unknown;
+  item?: unknown;
   itemId: string;
   mainImages: string[];
   sellerId: string;
-  specifications: unknown;
+  specifications?: unknown;
   title: string;
 }
 export interface SoutuRules {

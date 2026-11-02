@@ -108,7 +108,6 @@ export class TaobaoController {
       try {
         const binding = await api.bind();
         const product = await api.product(id);
-        const config = await api.config(id);
         const references: ImageReference[] = [];
         const warnings: string[] = [];
         const sourceTab = await api.page(`https://detail.tmall.com/item.htm?id=${id}`);
@@ -152,12 +151,16 @@ export class TaobaoController {
           operationKey,
           binding,
           product,
-          rules: config.rules,
           references,
         });
         return this.output(
           { task, warnings, referenceSources: chosen, detailTabId: sourceTab },
           references,
+        );
+      } catch (error) {
+        throw new Error(
+          `商品图片准备失败：${error instanceof Error ? error.message : String(error)}。` +
+            '请向用户说明具体原因并停止本次流程；不要自行检查源码、安装依赖、修改或重启应用。',
         );
       } finally {
         await api.dispose();
@@ -222,14 +225,16 @@ export class TaobaoController {
     return this.exclusive(sessionId, async () => {
       const api = new TaobaoApi(this.broker, sessionId, signal);
       let files: Awaited<ReturnType<TaobaoController['files']>>;
+      let item: unknown;
       try {
         await api.bind(task.input.binding);
-        const current = await api.product(task.input.product.itemId);
+        const current = await api.publishProduct(task.input.product.itemId);
         if (
           current.sellerId !== task.input.product.sellerId ||
           (current.item as { isUpShelf?: boolean }).isUpShelf !== true
         )
           throw new Error('商品店铺或在售状态发生变化。');
+        item = current.item;
         const config = await api.config(task.input.product.itemId);
         files = await this.files(
           sessionId,
@@ -258,7 +263,7 @@ export class TaobaoController {
       const cancel = () => abort.abort();
       signal.addEventListener('abort', cancel, { once: true });
       if (signal.aborted) abort.abort();
-      const done = this.run(task, files!, abort.signal)
+      const done = this.run(task, files!, item, abort.signal)
         .catch((e) => {
           console.error(
             '[CommerceStudio] Taobao checkpoint failed:',
@@ -280,6 +285,7 @@ export class TaobaoController {
   private async run(
     initial: SoutuTask,
     files: Awaited<ReturnType<TaobaoController['files']>>,
+    item: unknown,
     signal: AbortSignal,
   ) {
     let task = initial;
@@ -356,7 +362,7 @@ export class TaobaoController {
       const result = await api.call(config.publishTab, 'publish', {
         requestId,
         publishToken,
-        item: task.input.product.item,
+        item,
         title: task.draft!.title,
         body: task.draft!.body,
         pics: task.uploaded.map((p) => ({
@@ -431,7 +437,7 @@ export class TaobaoController {
         name: 'taobao_soutu_prepare',
         title: '准备搜推素材',
         description:
-          '通过 API 和结构化商品数据读取指定淘宝/天猫商品的主图、详情、规格、属性与发布规则，建立 Rust 持久任务并返回参考图。随后由对话模型创作，使用 imagen 生图。',
+          '获取指定淘宝/天猫商品的主图和按顺序排列的详情图，建立任务并返回图片附件，供对话模型理解及 imagen 引用。不采集 SKU、规格、属性；发布规则在发布时校验。失败时告知用户并停止，不自行调试源码、安装依赖或修改应用。',
         parameters: {
           itemId: { type: 'string', required: true },
           operationKey: { type: 'string' },
@@ -567,6 +573,7 @@ export class TaobaoController {
                     await api.bind(task.input.binding);
                     const contentId = await api.reconcile(task);
                     if (contentId) {
+                      if (!task.input.rules) throw new Error('任务缺少原发布规则，无法确认状态。');
                       const started = await this.ctx.commerceCore.request('soutu.start', {
                         sessionId,
                         taskId: task.id,

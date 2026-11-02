@@ -2,14 +2,37 @@
  * Keep this function self-contained: its compiled source crosses BrowserBroker. */
 export async function taobaoPage(op: string, input: any): Promise<any> {
   const w = globalThis as any;
-  const api = async (name: string, data: any = {}, type = 'GET', v = '1.0') => {
+  const api = async (
+    name: string,
+    data: any = {},
+    type = 'GET',
+    v = '1.0',
+    options: { ttid?: string } = {},
+  ) => {
     const sdk = w.__MTOP ?? w.lib?.mtop;
     if (!sdk?.request) throw new Error('淘宝页面 MTOP SDK 尚未就绪，或需要登录。');
-    const r = await sdk.request({ api: name, v, data, type, dataType: 'json', timeout: 12000 });
-    if (!r?.ret?.some((s: string) => s.startsWith('SUCCESS'))) {
-      throw new Error(`${name}: ${(r?.ret ?? ['响应格式异常']).join('; ')}`);
+    try {
+      const r = await sdk.request({
+        api: name,
+        v,
+        data,
+        type,
+        dataType: 'json',
+        timeout: 12000,
+        ...options,
+      });
+      if (!r?.ret?.some((s: string) => s.startsWith('SUCCESS'))) throw r;
+      return r.data;
+    } catch (error: any) {
+      // MTOP rejects with a plain response object. Normalize it before CDP can
+      // collapse the exception into the unhelpful description "Object".
+      const message = Array.isArray(error?.ret)
+        ? error.ret.join('; ')
+        : typeof error === 'string'
+          ? error
+          : (error?.message ?? '响应格式异常');
+      throw new Error(`淘宝 API 失败 [${op} / ${name}]: ${String(message).slice(0, 700)}`);
     }
-    return r.data;
   };
   const session = () => w.__commerceSoutu?.[input.key];
   const task = () => {
@@ -41,16 +64,25 @@ export async function taobaoPage(op: string, input: any): Promise<any> {
     if (!item) throw new Error('当前店铺查不到指定商品。');
     return { ...item, itemId: String(item.itemId) };
   }
-  if (op === 'product') {
+  if (op === 'product' || op === 'identity') {
     const r = w.__ICE_APP_CONTEXT__?.loaderData?.home?.data?.res;
     if (!r?.item || String(r.item.itemId) !== input.itemId || !r.seller?.sellerId) {
       throw new Error('商品结构化数据未就绪、已变化或商品 ID 不匹配。');
     }
+    const identity = {
+      itemId: String(r.item.itemId),
+      sellerId: String(r.seller.sellerId),
+      title: r.item.title ?? '',
+    };
+    if (op === 'identity') return identity;
+    const sdk = w.__MTOP ?? w.lib?.mtop;
     const desc = await api(
       'mtop.taobao.detail.getdesc',
       { id: input.itemId, detail_v: '3.3.0', preferWireless: 'true' },
       'GET',
       '7.0',
+      // Current Tmall desktop request context, verified against the live page.
+      { ttid: sdk?.config?.ttid || '2022@tmall_litepc_9.17.0' },
     );
     if (!Array.isArray(desc?.components?.layout)) throw new Error('商品详情图结构已变化。');
     const detailImages: string[] = [];
@@ -63,24 +95,9 @@ export async function taobaoPage(op: string, input: any): Promise<any> {
       detailImages.push(new URL(m.picUrl, w.location.href).href);
     }
     return {
-      itemId: String(r.item.itemId),
-      sellerId: String(r.seller.sellerId),
-      title: r.item.title,
+      ...identity,
       mainImages: r.item.images.map((u: string) => new URL(u, w.location.href).href),
       detailImages,
-      specifications: {
-        skus: r.skuBase?.skus ?? [],
-        props: (r.skuBase?.props ?? []).map((p: any) => ({
-          name: p.name,
-          pid: p.pid,
-          values: (p.values ?? []).map((v: any) => ({
-            vid: v.vid,
-            name: v.name,
-            image: v.image ?? null,
-          })),
-        })),
-      },
-      attributes: r.plusViewVO?.industryParamVO ?? r.componentsVO?.extensionInfoVO?.infos ?? null,
     };
   }
   if (op === 'config') {

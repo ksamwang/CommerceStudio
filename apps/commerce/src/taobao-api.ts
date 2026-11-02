@@ -149,12 +149,17 @@ export class TaobaoApi {
     return this.call(await this.page(taobaoMaterialUrl), 'list', { query, page });
   }
   async product(itemId: string): Promise<SoutuProduct> {
-    const source = await this.page(taobaoMaterialUrl);
-    const item = await this.call(source, 'item', { itemId });
     const detail = await this.page(
       `https://detail.tmall.com/item.htm?id=${encodeURIComponent(itemId)}`,
     );
-    return { ...(await this.call(detail, 'product', { itemId })), item };
+    return this.call(detail, 'product', { itemId });
+  }
+  async publishProduct(itemId: string) {
+    const item = await this.call(await this.page(taobaoMaterialUrl), 'item', { itemId });
+    const detail = await this.page(
+      `https://detail.tmall.com/item.htm?id=${encodeURIComponent(itemId)}`,
+    );
+    return { ...(await this.call(detail, 'identity', { itemId })), item };
   }
   async config(itemId: string) {
     const publishTab = await this.page(taobaoPublishUrl(itemId));

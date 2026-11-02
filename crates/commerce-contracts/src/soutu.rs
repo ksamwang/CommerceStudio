@@ -17,8 +17,12 @@ pub struct SoutuProduct {
     pub title: String,
     pub main_images: Vec<String>,
     pub detail_images: Vec<String>,
+    // Read old snapshots without collecting these fields for new tasks.
+    #[serde(default, skip_serializing_if = "Value::is_null")]
     pub specifications: Value,
+    #[serde(default, skip_serializing_if = "Value::is_null")]
     pub attributes: Value,
+    #[serde(default, skip_serializing_if = "Value::is_null")]
     pub item: Value,
 }
 
@@ -43,7 +47,8 @@ pub struct CreateSoutu {
     pub operation_key: String,
     pub binding: SoutuBinding,
     pub product: SoutuProduct,
-    pub rules: SoutuRules,
+    #[serde(default)]
+    pub rules: Option<SoutuRules>,
     pub references: Vec<ImageReference>,
 }
 

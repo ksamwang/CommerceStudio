@@ -27,28 +27,37 @@ pub fn validate_input(input: &CreateSoutu) -> Result<()> {
         "商品 ID 无效。",
     )?;
     require(
-        !input.product.seller_id.is_empty() && !input.product.main_images.is_empty(),
-        "商品店铺或主图资料缺失。",
+        !input.product.seller_id.is_empty()
+            && !input.product.main_images.is_empty()
+            && !input.product.detail_images.is_empty(),
+        "商品身份、主图或详情图缺失。",
     )?;
-    require(
-        input
-            .product
-            .item
-            .get("itemId")
-            .and_then(serde_json::Value::as_str)
-            == Some(&input.product.item_id),
-        "商品资料 ID 不一致。",
-    )?;
-    require(
-        input
-            .product
-            .item
-            .get("isUpShelf")
-            .and_then(serde_json::Value::as_bool)
-            == Some(true),
-        "商品未上架。",
-    )?;
-    validate_rules(&input.rules)
+    // Existing snapshots may include associated-item metadata. New preparation
+    // only needs image identity; availability is checked before publication.
+    if !input.product.item.is_null() {
+        require(
+            input
+                .product
+                .item
+                .get("itemId")
+                .and_then(serde_json::Value::as_str)
+                == Some(&input.product.item_id),
+            "商品资料 ID 不一致。",
+        )?;
+        require(
+            input
+                .product
+                .item
+                .get("isUpShelf")
+                .and_then(serde_json::Value::as_bool)
+                == Some(true),
+            "商品未上架。",
+        )?;
+    }
+    if let Some(rules) = &input.rules {
+        validate_rules(rules)?;
+    }
+    Ok(())
 }
 
 fn validate_rules(r: &SoutuRules) -> Result<()> {
@@ -138,7 +147,7 @@ pub fn start(task: &mut SoutuTask, input: StartSoutu, now: u64) -> Result<()> {
         )?;
     }
     task.draft = Some(input.draft);
-    task.input.rules = input.rules;
+    task.input.rules = Some(input.rules);
     task.run_id = Some(Uuid::new_v4().to_string());
     task.status = if task.content_id.is_some() {
         SoutuStatus::Verifying

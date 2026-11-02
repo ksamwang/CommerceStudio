@@ -315,7 +315,15 @@
           }
         },
         "rules": {
-          "$ref": "#/$defs/SoutuRules"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SoutuRules"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "sessionId": {
           "type": "string"
@@ -327,7 +335,6 @@
         "operationKey",
         "binding",
         "product",
-        "rules",
         "references"
       ]
     },
@@ -1898,10 +1905,7 @@
         "sellerId",
         "title",
         "mainImages",
-        "detailImages",
-        "specifications",
-        "attributes",
-        "item"
+        "detailImages"
       ]
     },
     "SoutuRules": {

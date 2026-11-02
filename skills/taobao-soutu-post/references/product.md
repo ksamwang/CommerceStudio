@@ -1,14 +1,14 @@
-# 商品资料
+# 商品图片
 
-`taobao_product_search` 使用当前登录浏览器的商品列表 API，返回当前店铺的搜索及分页结果。`taobao_soutu_prepare` 固定商品 ID，核对关联商品和详情页商品身份，返回：
+`taobao_product_search` 用于会话选品。确定商品 ID 后，`taobao_soutu_prepare` 核对详情页商品身份，返回：
 
-- 商品标题、店铺 sellerId、当前在售状态及关联商品元数据。
-- 页面结构化初始化数据中的全部主图、规格、规格图和商品属性。
+- 商品 ID、标题和 sellerId，仅用于识别商品。
+- 全部商品主图 URL。
 - 详情 API 的商品图片，按 layout 顺序排列，排除平台价格说明图。
-- 当前发布规则、参考图片附件及持久任务 ID。
+- 参考图片附件及持久任务 ID。不采集 SKU、规格、属性，也不在此阶段获取发布权限和上传配置。
 
-参考图为主图和详情的分布采样；完整 mainImages/detailImages 和规格图清单仍在 task.input.product 中。若关键材质、安装方式、标识或尺寸在采样中不清楚，用 prepare 返回的 detailTabId 和已返回 URL 调用 `browser_image` 补充查看，不滚动抓取 DOM。图像附件 ID 用于视觉理解和 imagen.references，不能用远程 URL 代替引用附件。
+参考图为主图和详情的分布采样；完整 mainImages/detailImages 清单在 task.input.product 中。若关键细节在采样中不清楚，用 prepare 返回的 detailTabId 和已返回 URL 调用 `browser_image` 补充查看。图像附件 ID 用于视觉理解和 imagen.references，不能用远程 URL 代替引用附件。
 
-以本次商品资料为准，不复用历史样例的 ID、图片或文案。细小参数以清晰原图或结构化属性为依据；无法确认的功能、检测或认证不写入素材。推荐区商品不是本品资料。
+以本次商品图片为准，不复用历史样例的 ID、图片或文案。无法从图片确认且影响创作的信息向用户询问；无法确认的功能、检测或认证不写入素材。推荐区商品不是本品资料。
 
-录制依据为“查看商品ID.har”：1084066068710 的5张主图、7个规格、17张商品详情图。该 ID 仅是验证样例。
+录制依据为“查看商品ID.har”：1084066068710 的5张主图、17张商品详情图。该 ID 仅是验证样例。

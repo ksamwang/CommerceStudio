@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from 'vitest';
 import { createContext, runInContext } from 'node:vm';
 import { createHash, webcrypto } from 'node:crypto';
-import { mkdtemp, readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { RustCoreClient } from '@commerce/core-client';
@@ -24,7 +24,8 @@ afterEach(async () => {
 class Site {
   id = '1084066068710';
   generation = 'generation-a';
-  calls: { api: string; data: any; type?: string }[] = [];
+  calls: { api: string; data: any; type?: string; ttid?: string }[] = [];
+  apiFailure: { api: string; error: unknown } | undefined;
   uploads: any[] = [];
   published: any[] = [];
   tabs: any[] = [];
@@ -59,7 +60,8 @@ class Site {
   }
   sdk = async (request: any) => {
     const { api, data, type } = request;
-    this.calls.push({ api, data, type });
+    this.calls.push({ api, data, type, ttid: request.ttid });
+    if (this.apiFailure?.api === api) throw this.apiFailure.error;
     let d: any;
     switch (api.toLowerCase()) {
       case 'mtop.taobao.feeds.material.item.list':
@@ -85,6 +87,7 @@ class Site {
         d = { data: [this.sku], hasNext: false };
         break;
       case 'mtop.taobao.detail.getdesc':
+        if (!request.ttid) throw { ret: ['FAIL_SYS_SERVICE_INNER_FAULT::服务内部故障'] };
         d = {
           components: {
             layout: [
@@ -237,10 +240,6 @@ class Site {
               res: {
                 seller: { sellerId: 'seller-1' },
                 item: { itemId: this.id, title: this.sku.title, images: [this.sku.picUrl] },
-                skuBase: { skus: [], props: [] },
-                plusViewVO: {
-                  industryParamVO: { basicParamList: [{ propertyName: '材质', value: '抓绒' }] },
-                },
               },
             },
           },
@@ -309,7 +308,17 @@ class Site {
       };
     else if (action.action === 'evaluate') {
       if (this.takenOver) throw new Error('用户已接管浏览器。');
-      const returned = await runInContext(action.expression, this.pages.get(action.tabId));
+      let returned;
+      try {
+        returned = await runInContext(action.expression, this.pages.get(action.tabId));
+      } catch (error: any) {
+        // Match CDP's serialization of a rejected Error versus a plain object.
+        value = {
+          state: 'completed',
+          result: { exceptionDetails: { exception: { description: error?.stack ?? 'Object' } } },
+        };
+        return { status: 'ok', tabId: action.tabId, data: JSON.stringify(value) };
+      }
       if (this.dropPublishReply && action.expression.includes(')("publish",')) {
         this.dropPublishReply = false;
         throw new Error('publish response lost');
@@ -427,6 +436,55 @@ test('actual tools drive Rust checkpoints and site SDK to publish without any DO
   ).rejects.toThrow('当前会话');
 });
 
+test('preparation only reads ordered product images and returns usable attachments without publishing config', async () => {
+  const f = await fixture();
+  // Store association and publisher permission must not block picture preparation.
+  f.site.apiFailure = { api: 'mtop.taobao.media.guang.item.listItems', error: 'unavailable' };
+  const prepared = await f.call('taobao_soutu_prepare', { itemId: f.site.id });
+  const product = prepared.task.input.product;
+  expect(Object.keys(product).sort()).toEqual([
+    'detailImages',
+    'itemId',
+    'mainImages',
+    'sellerId',
+    'title',
+  ]);
+  expect(product.mainImages).toEqual([f.site.sku.picUrl]);
+  expect(product.detailImages).toEqual([
+    'https://img.alicdn.com/second.jpg',
+    'https://img.alicdn.com/first.jpg',
+  ]);
+  expect(prepared.task.input.rules).toBeNull();
+  expect(prepared.task.input.references).toHaveLength(3);
+  for (const ref of prepared.task.input.references)
+    expect(f.attachments.get(ref.attachmentId)).toEqual(png);
+  expect(f.site.calls.map((c) => c.api)).toEqual(['mtop.taobao.detail.getdesc']);
+  expect(f.site.calls[0].ttid).toBe('2022@tmall_litepc_9.17.0');
+  expect(f.site.tabs).toHaveLength(1);
+  expect(f.site.uploads).toHaveLength(0);
+  expect(f.site.published).toHaveLength(0);
+});
+
+test('MTOP rejection preserves stage, API and platform error across CDP and stops preparation', async () => {
+  const f = await fixture();
+  f.site.apiFailure = {
+    api: 'mtop.taobao.detail.getdesc',
+    error: { ret: ['FAIL_SYS_SERVICE_INNER_FAULT::服务内部故障'], responseHeaders: 'private' },
+  };
+  await expect(f.call('taobao_soutu_prepare', { itemId: f.site.id })).rejects.toThrow(
+    /商品图片准备失败[\s\S]*product \/ mtop.taobao.detail.getdesc[\s\S]*FAIL_SYS_SERVICE_INNER_FAULT::服务内部故障[\s\S]*停止本次流程/,
+  );
+  expect(f.site.calls).toHaveLength(1);
+  expect(
+    await f.core.request('soutu.find', {
+      sessionId: 'session-a',
+      operationKey: 'call-taobao_soutu_prepare',
+    }),
+  ).toBeNull();
+  expect(f.site.uploads).toHaveLength(0);
+  expect(f.site.published).toHaveLength(0);
+});
+
 test('unknown publish is reconciled using recorded baseInfo and linked item, never submitted twice', async () => {
   const f = await fixture();
   const { task } = await f.call('taobao_soutu_prepare', { itemId: f.site.id });
@@ -517,6 +575,10 @@ test('changed executor, manual takeover and invalid input cannot trigger publica
 test('restart releases stale worker leases but preserves ambiguous upload intent and locked input', async () => {
   const f = await fixture();
   const { task } = await f.call('taobao_soutu_prepare', { itemId: f.site.id });
+  const api = new TaobaoApi(f.site as unknown as BrowserBroker, 'session-a', f.signal.signal);
+  await api.bind(task.input.binding);
+  const { rules } = await api.config(f.site.id);
+  await api.dispose();
   const draft = {
     title: '测试商品真实场景素材标题',
     body: '根据商品真实资料制作的场景与功能说明内容。',
@@ -535,7 +597,7 @@ test('restart releases stale worker leases but preserves ambiguous upload intent
     taskId: task.id,
     binding: task.input.binding,
     draft,
-    rules: task.input.rules,
+    rules,
   });
   await f.core.request('soutu.update', {
     sessionId: 'session-a',
@@ -544,6 +606,15 @@ test('restart releases stale worker leases but preserves ambiguous upload intent
     change: { event: 'upload_intent', index: 0 },
   });
   await f.core.close();
+  // The new image-only snapshots must still load the previous full-product shape.
+  const snapshotPath = join(f.directory, 'tasks/soutu.json');
+  const snapshot = JSON.parse(await readFile(snapshotPath, 'utf8'));
+  Object.assign(snapshot.tasks[task.id].input.product, {
+    specifications: { skus: ['legacy-sku'] },
+    attributes: { material: 'legacy-material' },
+    item: f.site.sku,
+  });
+  await writeFile(snapshotPath, JSON.stringify(snapshot));
   const restarted = new RustCoreClient({ dataDir: f.directory, mode: 'framework' });
   cleanups.push(() => restarted.close());
   const recovered = await restarted.request('soutu.get', {
@@ -553,13 +624,16 @@ test('restart releases stale worker leases but preserves ambiguous upload intent
   expect(recovered.status).toBe('needs_reconciliation');
   expect(recovered.runId).toBeNull();
   expect(recovered.activeUpload).toBe(0);
+  expect(recovered.input.product.specifications).toEqual({ skus: ['legacy-sku'] });
+  expect(recovered.input.product.attributes).toEqual({ material: 'legacy-material' });
+  expect(recovered.input.product.item).toEqual(f.site.sku);
   await expect(
     restarted.request('soutu.start', {
       sessionId: 'session-a',
       taskId: task.id,
       binding: task.input.binding,
       draft: { ...draft, title: '已经改变的另一组素材标题' },
-      rules: task.input.rules,
+      rules,
     }),
   ).rejects.toThrow('锁定');
   const resumed = await restarted.request('soutu.start', {
@@ -567,7 +641,7 @@ test('restart releases stale worker leases but preserves ambiguous upload intent
     taskId: task.id,
     binding: task.input.binding,
     draft,
-    rules: task.input.rules,
+    rules,
   });
   await expect(
     restarted.request('soutu.update', {

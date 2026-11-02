@@ -4,12 +4,12 @@
 
 ## 调用边界
 
-| 工具                                                                   | 职责                                                       |
-| ---------------------------------------------------------------------- | ---------------------------------------------------------- |
-| `taobao_product_search(query?, page?)`                                 | 当前店铺商品搜索与分页，供会话选品                         |
-| `taobao_soutu_prepare(itemId, operationKey?)`                          | 固定商品身份，读取结构化资料、参考附件及实时规则，返回任务 |
-| `taobao_soutu_publish(taskId, title, body, attachments, waitSeconds?)` | 上传、查重、发布并回查，默认等待30秒，可指定0–600秒        |
-| `taobao_soutu_status(taskId, waitSeconds?, reconcile?)`                | 查询检查点与产物；reconcile执行只读发布回查                |
+| 工具                                                                   | 职责                                                |
+| ---------------------------------------------------------------------- | --------------------------------------------------- |
+| `taobao_product_search(query?, page?)`                                 | 当前店铺商品搜索与分页，供会话选品                  |
+| `taobao_soutu_prepare(itemId, operationKey?)`                          | 获取主图、按顺序排列的详情图及参考附件，返回任务    |
+| `taobao_soutu_publish(taskId, title, body, attachments, waitSeconds?)` | 上传、查重、发布并回查，默认等待30秒，可指定0–600秒 |
+| `taobao_soutu_status(taskId, waitSeconds?, reconcile?)`                | 查询检查点与产物；reconcile执行只读发布回查         |
 
 技能负责用户选品、商品理解、文案和生图检查。用户没有指定商品时，先在会话选择；用户明确只制作或先审核时，技能不调用 publish。完整搜推任务包含自动发布，不添加重复确认界面。
 
@@ -26,9 +26,11 @@
 
 ## 数据及验证
 
-商品查询使用 `mtop.taobao.feeds.material.item.list`，关联商品使用 `mtop.taobao.media.guang.item.listItems`。主图、SKU 和属性读取 `window.__ICE_APP_CONTEXT__`，详情图使用 `mtop.taobao.detail.getdesc` v7.0，按 layout 顺序排除平台说明图。
+商品查询使用 `mtop.taobao.feeds.material.item.list`。prepare 只从 `window.__ICE_APP_CONTEXT__` 读取商品身份及主图，通过 `mtop.taobao.detail.getdesc` v7.0 获取详情图，按 layout 顺序排除平台说明图。详情请求携带页面 SDK 的 ttid，缺少时使用已在天猫桌面页面验证的适配值。MTOP 的普通对象拒绝会在页面内转换为含阶段、API 名和平台 ret 的 Error，避免 CDP 将其简化为 Object。
 
-prepare 保存完整资料和 URL 清单，自动提取至多3张主图及5个位置的详情图作为参考附件。缺少关键细节时，技能可以通过已有 browser_image 补图。附件采用显式字段转换，Harness 显示尺寸等附加字段不进入 Rust 协议。
+prepare 保存完整主图和详情图 URL 清单，自动提取至多3张主图及5个位置的详情图作为参考附件；不采集 SKU、规格、属性，不获取发布配置。旧任务里的这些资料保持可读，新任务不保存空的旧字段。图片准备阶段 rules 为 null；发布时才核对关联商品在售状态和店铺、读取当前发布及上传规则并保存。缺少关键细节时，技能可以通过已有 browser_image 补图。附件采用显式字段转换，Harness 显示尺寸等附加字段不进入 Rust 协议。
+
+准备失败时返回明确原因和停止指引；技能向用户报告，不自行转入源码调试、依赖安装或应用重启。
 
 图片上传采用实时 upload.config：普通 FormData 直传，或 SHA-256 初始化、逐片 PUT、complete 合并。每一步由 Host 发起且等待结果，页面中没有自行继续提交后续分片的后台循环。原图分块跨浏览器桥传输；现有通用上传仍保留原12MB限制，专用任务逐图按平台大小上限读取附件。文件名包含任务 ID、图序和内容摘要，用于上传响应丢失后的回查。
 
@@ -48,4 +50,6 @@ prepare 保存完整资料和 URL 清单，自动提取至多3张主图及5个�
 
 `tests/taobao.test.ts` 使用脱敏后的录制响应结构，执行实际页面适配函数、工具和 Rust RPC，覆盖正常发布、查重等待、分片、上传/发布丢失响应、重启、快照锁定、会话与浏览器绑定。Electron 检查通过真实 MAIN world 验证原图分块传输、File 创建和图片解码。`check:framework` 验证四个工具由真实 Harness Host 注册。
 
-这些是隔离验证，不能替代真实账号的新图上传、实际权限和线上发布联调。真实媒体生成和店铺发布不属于默认检查，不在测试中调用。
+2026-11-03 通过真实 Harness 工具、Gateway 与已连接的 Chrome 实测商品 `793937033910`，图片准备返回5张主图、11张商品详情图和8个可解码的参考附件，本次约1.3秒。主图与详情图附件已目视抽查，商品对应正确。此实测只执行 prepare，没有调用生图、上传或发布。
+
+隔离验证和上述图片获取实测不能替代真实账号的新图上传、实际权限和线上发布联调。真实媒体生成和店铺发布不属于默认检查，不在测试中调用。
