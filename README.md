@@ -38,7 +38,7 @@ pnpm dev
 
 会话右侧的 **开始 → 浏览器**可打开应用内网页；标签栏的 **＋** 可继续新建浏览器、终端或工作区页面。浏览器使用隔离的 Electron Chromium，支持地址输入、前进后退、刷新、多标签及收起保活。网页不接收应用 preload，也不能访问内部 Harness Host。当前站点 Cookie 与存储仅在本次应用运行期间保留。
 
-LLM 可通过 36 个会话浏览器工具操作同一可见页面，并检查 Network、Console、Cookie/存储、DOM/样式、源码/断点、性能/内存、设备模拟和网页弹窗。`browser_evaluate` 执行页面 JavaScript，`browser_cdp` 提供无方法白名单的原始 CDP 调用、事件和结果分页。原生上传下载工具使用文件选择器；右键标签可随时接管。完整工具和用法见 [浏览器操作](docs/browser.md)。
+LLM 可通过 38 个会话浏览器工具操作同一可见页面，并检查 Network、Console、Cookie/存储、DOM/样式、源码/断点、性能/内存、设备模拟和网页弹窗。`browser_evaluate` 执行页面 JavaScript，`browser_cdp` 提供无方法白名单的原始 CDP 调用、事件和结果分页。`browser_image` 将商品原图保存为会话附件供 `imagen` 使用，`browser_upload_attachment` 将生成原图直接上传到观察到的文件控件；原生文件选择器仍可用。右键标签可随时接管。完整工具和用法见 [浏览器操作](docs/browser.md)。
 
 也可以在对话中要求“在右侧打开 https://loshin.org/”，然后继续要求读取页面、点击按钮、填写表单、选择选项、按键、滚动、悬停或拖拽。`browser_*` 工具操作眼前同一个浏览器，支持标签管理、长页面分页、iframe、Shadow DOM 和截图附件；支持视觉的模型还可按截图坐标操作画布。失败、超时或切离会话不会报告成功，也不会自动重试。右键浏览器标签可选择 **接管浏览器 · 暂停 Agent**，完成手动操作后再选择 **恢复 Agent 浏览器操作**。工具与验证说明见 [浏览器操作](docs/browser.md)。
 

@@ -434,6 +434,7 @@ export class ExtensionBrowser {
               : {}),
           }),
           ...(result.png ? { png: result.png } : {}),
+          ...(result.image ? { image: result.image } : {}),
         },
       };
     } finally {

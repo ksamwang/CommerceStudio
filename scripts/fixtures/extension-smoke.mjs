@@ -7,6 +7,7 @@ import { createServer } from 'node:http';
 import { writeFile, mkdir } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { screenshotNoiseExpression } from './browser-screenshot-noise.mjs';
+import { checkBrowserMedia } from './browser-media-smoke.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const require = createRequire(import.meta.url),
@@ -216,6 +217,8 @@ void import('../../apps/desktop/dist/main.js')
       assert(existing, 'Discover pre-existing user Chrome tabs');
       const tabId = existing.tabId;
       await tool('browser_focus', { tabId });
+      const mediaChecks = await checkBrowserMedia(request, sessionId);
+      await tool('browser_focus', { tabId });
       let state = await tool('browser_read');
       assert(state.elements.some((item) => item.name === 'Existing user browser page'));
       const email = state.elements.find((item) => item.name === 'Email' && item.ref).ref;
@@ -399,6 +402,7 @@ void import('../../apps/desktop/dist/main.js')
             existingProfileTabs: true,
             sharedPageAutomation: true,
             screenshotAttachment: true,
+            ...mediaChecks,
             largeScreenshotStreamContinuity: true,
             rawCdpAndJavaScript: true,
             networkAndCookies: true,

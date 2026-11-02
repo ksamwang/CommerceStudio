@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { BrowserPage } from './browser-page.js';
 import type { BrowserDevtoolsAction } from '@commerce/app/browser-devtools-protocol';
+import { browserMaxMediaBytes } from '@commerce/app/browser-protocol';
 
 type Send = (method: string, params?: object, session?: string) => Promise<any>;
 type Row = Record<string, any>;
@@ -477,6 +478,7 @@ export class BrowserDevtools {
           'memory',
           'emulation',
           'upload',
+          'image_attachments',
           'downloads',
           'javascript_dialogs',
           'javascript',
@@ -492,6 +494,7 @@ export class BrowserDevtools {
           traceEvents: MAX_TRACE,
           responseBodyBytes: 1000000,
           outputCharacters: 40000,
+          imageBytesPerTransfer: browserMaxMediaBytes,
           rawProtocolBufferCharacters: 8000000,
           rawProtocolEvents: 500,
         },

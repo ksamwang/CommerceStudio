@@ -107,7 +107,7 @@ export class ExtensionTransport extends EventEmitter {
         row.parts[message.index] = message.data;
         row.size += message.data.length;
         row.count++;
-        if (row.size > 16000000) throw new Error('Native message too large.');
+        if (row.size > 18000000) throw new Error('Native message too large.');
         if (row.count === row.total) {
           chunks.delete(message.id);
           receive(JSON.parse(row.parts.join('')));

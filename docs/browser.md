@@ -13,15 +13,23 @@ CommerceStudio 的浏览器工具操作会话右侧真实可见的 Chromium 标�
 
 常规操作通过页面结构和文本定位，不依赖视觉模型。截图以 Harness 图像附件返回；只有支持图像输入的模型才能据此进行视觉判断。模型可以通过 `browser_pointer` 操作缺少语义元素的画布，不能猜测坐标。
 
-单张截图的 PNG 上限为 6 MB，Base64 传输后最多 8 MB。桌面 Host 通过 Harness 公开的 `typert-gateway.streamInboxBytes` 配置将流缓冲上限设为 10 MB，为截图和 JSON 元数据留出空间，避免上游默认 256 KiB 限制关闭控制流。内置和扩展浏览器使用相同上限；超过截图上限返回明确错误，不取消整条会话连接。
+单张截图的 PNG 上限为 6 MB，Base64 传输后最多 8 MB。图片原图／附件上传每次合计上限为 12 MB。桌面 Host 通过 Harness 公开的 `typert-gateway.streamInboxBytes` 配置将流缓冲上限设为 18 MB，为 Base64 和 JSON 元数据留出空间，避免上游默认 256 KiB 限制关闭控制流。内置和扩展浏览器使用相同上限；超过图片上限返回明确错误，不取消整条会话连接。
 
 右键浏览器标签，选择“接管浏览器 · 暂停 Agent”，会立即暂停该 Guest 并中断在途操作。手动完成登录或表单修改后，通过同一菜单“恢复 Agent 浏览器操作”，再让 Agent 重新读取页面。普通手动输入会使旧元素引用过期；工具执行期间检测到手动按键/点击时自动接管。Agent 没有恢复接管状态的工具。
+
+## 图片流转
+
+`browser_image(tabId,url)` 通过所选页面的 Chromium 网络栈读取观察到的 HTTP(S) 图片，沿用该浏览器凭据并支持跨域 CDN，不复制 Cookie 或使用 Host HTTP 客户端。CDP `Network.loadNetworkResource`／`IO.read` 分块读取，最多 12 MB；Host 校验、解码后返回 Harness 原生图片附件及逐字节保存的原文件。图片附件 ID 可传给 `imagen.references`，原文件 ID 可上传；HTML 登录响应、无效图像、超限和中断都明确失败。
+
+`browser_upload_attachment(tabId,ref,attachments)` 接受当前会话的图片附件／原文件 ID，或该会话 `imagen` 生成的 preview／original ID。生成结果的 preview ID 自动解析为原文件，防止上传缩小的会话预览。Host 核对归属、读取附件并传递有界图片数据，不暴露本机路径。共用自动化在新读取的 file input 上创建 File，按顺序设置 FileList，触发 input/change；用户无需另存图片再弹出文件选择器。控件支持多选时可传多图，每次至多9张、合计12 MB；否则逐张操作并重新读取 ref。返回只证明已交给网页控件，须继续核对站点上传反馈。原生 `browser_upload` 文件选择器保持可用。
+
+两项能力复用内置与扩展的同一自动化、会话身份、焦点、人工接管及引用失效机制。不能从附件文本中伪造归属，取消或结果不明确时不重放上传／发布。
 
 ## 工具契约
 
 ### 用户浏览器执行端
 
-工具共 36 个：下述 34 个页面工具以及 `browser_connections()`、`browser_use(connectionId)`。默认使用内置浏览器；后两者发现并选择 Chrome/Edge 扩展连接。选择按 Harness 会话保存于桌面进程内，重启后重新选择。外部浏览器中的 `browser_open` 新建真实浏览器标签，不在右栏创建镜像。
+工具共 38 个：下述 36 个页面工具以及 `browser_connections()`、`browser_use(connectionId)`。默认使用内置浏览器；后两者发现并选择 Chrome/Edge 扩展连接。选择按 Harness 会话保存于桌面进程内，重启后重新选择。外部浏览器中的 `browser_open` 新建真实浏览器标签，不在右栏创建镜像。
 
 安装步骤见 [README](../README.md#连接用户-chrome--edge)。连接身份包含配置文件 UUID（storage.local）、本次浏览器实例 UUID（storage.session）和本机连接代次。外部 `tabId` 还包含 Chrome 原生标签 ID。不同配置文件互不混用；断线或重新连接后旧选择、引用与结果缓存失效，工具返回明确错误，禁止自动回落到内置浏览器或重放。
 
@@ -29,7 +37,7 @@ CommerceStudio 的浏览器工具操作会话右侧真实可见的 Chromium 标�
 
 外部标签必须先通过 `browser_focus` 选中；输入前重新核对活动标签与窗口焦点。扩展弹窗提供暂停/恢复；Chrome 调试提示条的取消也会进入暂停。操作期间页面内的人工按键、点击和滚轮会触发接管，空闲时使旧引用失效。扩展对 CDP 输入短暂抑制自身输入通知，不能保证区分同一瞬间的人工输入；需要确定中断时使用扩展“暂停当前标签”。浏览器工具栏和系统弹窗不属于内容脚本的输入观察范围。
 
-外部上传沿用 CommerceStudio 原生文件选择器。外部下载由 Chrome 管理：`configure` 使用 Chrome 设置中的下载目录，`disable` 在连接期间取消该配置文件中新开始的下载（Chrome 扩展 API 不提供每标签下载拦截；不保证开始写入前阻止），`list/cancel/reveal` 使用 Chrome 下载 API，列表范围为该配置文件，不能将其解释为仅当前标签。协议时间线可能包含该 Chrome 实例提供的其他进程事件，能力输出用 `traceScope` 明示范围。系统窗口、浏览器工具栏和扩展管理不属于网页自动化。
+外部本机文件上传沿用 CommerceStudio 原生文件选择器，会话图片则可用 `browser_upload_attachment` 直接传递原图。外部下载由 Chrome 管理：`configure` 使用 Chrome 设置中的下载目录，`disable` 在连接期间取消该配置文件中新开始的下载（Chrome 扩展 API 不提供每标签下载拦截；不保证开始写入前阻止），`list/cancel/reveal` 使用 Chrome 下载 API，列表范围为该配置文件，不能将其解释为仅当前标签。协议时间线可能包含该 Chrome 实例提供的其他进程事件，能力输出用 `traceScope` 明示范围。系统窗口、浏览器工具栏和扩展管理不属于网页自动化。
 
 通信链路为：Harness 工具 → 认证 Gateway 会话流 → preload 结构化命令 → Electron 本地命名管道 → Rust Native Messaging Host → MV3 service worker → Chrome debugger。Rust Host 只转发长度前缀帧，不承载业务或模型逻辑。大消息分块传输；超时/取消/断开会终止等待，迟到响应不能匹配新请求。Windows 安装使用当前用户的 Chrome/Edge NativeMessagingHosts 注册；测试完成后恢复先前注册。
 
@@ -103,7 +111,7 @@ Cookie 值默认隐藏；Network 的凭据头、JSON 敏感字段和存储敏感
 
 ## 实现和隔离
 
-1. Harness 注册 36 个框架工具，使用执行上下文中的真实 Agent Session ID；按公开工具 schema 注册，Zod 在执行与 IPC 边界再次做严格校验。
+1. Harness 注册 38 个框架工具，使用执行上下文中的真实 Agent Session ID；按公开工具 schema 注册，Zod 在执行与 IPC 边界再次做严格校验。
 2. `BrowserBroker` 经认证 Gateway RemoteStream 路由到发起会话；每会话一个在途请求，重连不重放。
 3. renderer 仅使用公开 SidebarRight API 管理标签，从准确的 Harness 标签取得 main 颁发的租约。
 4. preload 校验窗口、主 frame、应用 origin 与租约。执行接口支持显式的 `evaluate/cdp` action；原生文件适配器仍通过选择器取得路径。
@@ -115,5 +123,7 @@ Cookie 值默认隐藏；Network 的凭据头、JSON 敏感字段和存储敏感
 店铺身份持久化、业务发布与恢复仍由后续 Rust 应用服务设计。应用不开放远程调试端口，没有专门的扩展安装、完整堆快照导出或系统弹窗自动化工具；原始 CDP 能力取决于当前 Electron/Chromium 支持的协议。需要人工判断的页面可以通过接管处理。结构化定位或截图操作失败时，也可通过页面 JavaScript 和原始 CDP 继续观察，不能虚构操作完成。
 
 ## 验证
+
+图片流转专项：`pnpm check:desktop --browser-media`，扩展端为 `pnpm check:extension`。两者在真实 Chromium 中用带浏览器 Cookie 的跨源商品图、本地模拟的参考生图接口和超过1 MB的生成原图，核对附件归属、图片输入、FileList 图序、input/change 事件和逐字节哈希；同时验证 HTML 响应拒绝、跨会话引用拒绝及上传后旧 ref 失效。不调用付费模型，不向真实店铺发布。
 
 必须执行 `pnpm check`、`pnpm check:framework` 和 `pnpm check:desktop`。桌面 fixture 使用真实 Harness 工具执行、认证 Gateway、上游右栏与 Electron Guest，运行本地表单、跨域 iframe、Shadow DOM、HTML 拖拽、画布和长页面回归；测试覆盖输入焦点、旧引用、非法地址、未颁发租约、暂停中断/恢复、截图附件和标签生命周期。DevTools fixture 验证真实请求/响应及分页脱敏、console 异常、Cookie、两类网页存储、IndexedDB 记录、缓存、Worker、源码断点与作用域、隐藏 DOM、样式修改、时间线/CPU/堆采样、离线模拟、网页弹窗、上传、实际下载及取消。Runtime fixture 验证页面全局变量与选择器、Promise/异常/BigInt、远程对象、frame 上下文、原始 CDP 节点修改与错误、事件及大型结果分页、死循环和异步超时、弹窗后取回结果及接管清理。测试不调用模型，也不向外部网站提交数据；只有测试 fixture 替换了原生文件选择器。

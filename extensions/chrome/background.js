@@ -187,7 +187,7 @@ function receive(message) {
     row.parts[message.index] = message.data;
     row.count++;
     row.size += message.data.length;
-    if (row.size > 16000000) {
+    if (row.size > 18000000) {
       port?.disconnect();
       return;
     }

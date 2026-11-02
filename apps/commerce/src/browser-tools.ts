@@ -1,6 +1,7 @@
 import type { Context } from '@deepseek-ai/cordis';
 import { defineTool, type ParameterSchemaSpec } from '@deepseek-ai/dsh-tools';
-import type { ImageAttachmentRef } from '@deepseek-ai/dsh-attachment';
+import type { ImageAttachmentRef, FileAttachmentRef } from '@deepseek-ai/dsh-attachment';
+import { browserAttachmentFiles } from './browser-attachments.js';
 import type {} from '@deepseek-ai/dsh-attachment';
 import { browserActionSchema, browserUrl, type BrowserAction } from './browser-protocol.js';
 import type { BrowserBroker } from './browser-broker.js';
@@ -91,6 +92,21 @@ const definitions: {
     description:
       'Capture the currently visible browser viewport as a durable image attachment. Use for visual inspection; text-only models should use browser_read.',
     parameters: optionalTab,
+  },
+  {
+    action: 'image',
+    description:
+      'Read an observed image URL through the selected browser network session and return a durable image attachment for visual understanding or imagen references, plus its verbatim original file. Supports cross-origin product/CDN images without screenshots or external HTTP. PNG/JPEG/WebP/GIF, up to 12 MB.',
+    parameters: { ...tab, url: { type: 'string', required: true } },
+  },
+  {
+    action: 'upload_attachment',
+    description:
+      'Upload current-conversation image attachments to a fresh file-input ref without a file picker. attachments is an ordered array of attachment IDs from user images, browser_image originals or imagen results. Generated preview IDs automatically use the verbatim original file. Max 9 images and 12 MB total per call; split larger batches and re-read refs. Dispatches input/change; verify the website upload/previews separately before submitting.',
+    parameters: {
+      ...target,
+      attachments: { type: 'array', required: true, items: { type: 'string' } },
+    },
   },
   {
     action: 'focus',
@@ -236,6 +252,15 @@ export function registerBrowserTools(ctx: Context, broker: BrowserBroker) {
                     },
                   },
                 },
+                original: {
+                  type: 'object',
+                  additionalProperties: false,
+                  properties: {
+                    attachmentId: { type: 'string', required: true },
+                    name: { type: 'string', required: true },
+                    bytes: { type: 'integer', required: true },
+                  },
+                },
               },
             },
             render: (_args, value) => {
@@ -243,24 +268,53 @@ export function registerBrowserTools(ctx: Context, broker: BrowserBroker) {
                 data: string;
                 tabId: string;
                 attachment?: ImageAttachmentRef;
+                original?: FileAttachmentRef;
               };
               const text = {
                 type: 'text' as const,
                 text: JSON.stringify({ tabId: result.tabId, data: JSON.parse(result.data) }),
               };
-              return result.attachment
-                ? [text, { type: 'image', attachment: result.attachment }]
-                : [text];
+              return [
+                text,
+                ...(result.attachment
+                  ? [{ type: 'image' as const, attachment: result.attachment }]
+                  : []),
+                ...(result.original
+                  ? [{ type: 'file' as const, attachment: result.original }]
+                  : []),
+              ];
             },
           },
           async execute(args, exec) {
             if (!exec.agent) throw new Error('浏览器操作需要发起指令的会话。');
+            const sessionId = exec.agent.session.id;
+            let input: object = args as object;
+            if (definition.action === 'upload_attachment') {
+              const request = z
+                .object({
+                  tabId: z.string(),
+                  ref: z.string(),
+                  attachments: z.array(z.string().min(1).max(200)).min(1).max(9),
+                })
+                .strict()
+                .parse(args);
+              input = {
+                tabId: request.tabId,
+                ref: request.ref,
+                files: await browserAttachmentFiles(
+                  ctx,
+                  sessionId,
+                  exec.agent.session.deriveMessages(),
+                  request.attachments,
+                  exec.signal,
+                ),
+              };
+            }
             const action = browserActionSchema.parse({
-              ...(args as object),
+              ...input,
               action: definition.action,
             });
-            const sessionId = exec.agent.session.id;
-            if (action.action === 'navigate')
+            if (action.action === 'navigate' || action.action === 'image')
               action.url = browserUrl(action.url, ctx.webServer.getOrigin());
             if (action.action === 'pointer') {
               const shot = screenshots.get(sessionId);
@@ -272,7 +326,31 @@ export function registerBrowserTools(ctx: Context, broker: BrowserBroker) {
               if (action.toY !== undefined) action.toY *= shot.scaleY;
             }
             const result = await broker.execute(sessionId, action, exec.signal);
-            const { png, ...output } = result;
+            const { png, image, ...output } = result;
+            if (image) {
+              exec.signal.throwIfAborted();
+              const data = Buffer.from(image.base64, 'base64');
+              await ctx.attachments.validateImage({ data, mediaType: image.mediaType });
+              const original = await ctx.attachments.saveFile({ data, name: image.name });
+              const attachment = await ctx.attachments.saveImage({
+                data,
+                mediaType: image.mediaType,
+                name: image.name,
+              });
+              return {
+                ...output,
+                data: JSON.stringify({
+                  ...JSON.parse(output.data),
+                  attachmentId: attachment.attachmentId,
+                  originalAttachmentId: original.attachmentId,
+                  originalBytes: original.bytes,
+                  width: attachment.originalDimensions?.width ?? attachment.width,
+                  height: attachment.originalDimensions?.height ?? attachment.height,
+                }),
+                attachment,
+                original,
+              };
+            }
             if (!png) return output;
             exec.signal.throwIfAborted();
             const attachment = await ctx.attachments.saveImage({

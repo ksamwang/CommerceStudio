@@ -13,6 +13,7 @@ import { checkBrowserTool } from './browser-tool-smoke.mjs';
 import { checkBrowserAutomation } from './browser-automation-smoke.mjs';
 import { checkBrowserDevtools } from './browser-devtools-smoke.mjs';
 import { checkBrowserRuntime } from './browser-runtime-smoke.mjs';
+import { checkBrowserMedia } from './browser-media-smoke.mjs';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 
 // Swap only the private Host entry inside this fixture; production has no test endpoint.
@@ -128,7 +129,7 @@ void import('../../apps/desktop/dist/main.js')
       defaultWorkspace.path,
       join(process.env.COMMERCE_DOCUMENTS_DIR, 'CommerceStudio', 'default-workspace'),
     );
-    if (process.env.COMMERCE_SMOKE_FOCUS === 'skills') {
+    if (['skills', 'browser-media'].includes(process.env.COMMERCE_SMOKE_FOCUS)) {
       await evaluate('document.querySelector(".commerce-assistant button").click()');
       await waitFor('Boolean(document.querySelector("[contenteditable=true]"))', 'Conversation');
       const end = Date.now() + 15000;
@@ -136,15 +137,21 @@ void import('../../apps/desktop/dist/main.js')
         assert(Date.now() < end, 'Session connection');
         await delay(100);
       }
-      const checks = await checkSkills(window, requestBrowserTool, {
-        waitFor,
-        screenshot,
-        directory: process.env.COMMERCE_SMOKE_DIRECTORY,
-        selectPaths: (paths) => {
-          selectedPaths = paths;
-        },
-        opened: () => opened,
-      });
+      const checks =
+        process.env.COMMERCE_SMOKE_FOCUS === 'browser-media'
+          ? await checkBrowserMedia(
+              requestBrowserTool,
+              (await requestBrowserTool('status')).connected[0],
+            )
+          : await checkSkills(window, requestBrowserTool, {
+              waitFor,
+              screenshot,
+              directory: process.env.COMMERCE_SMOKE_DIRECTORY,
+              selectPaths: (paths) => {
+                selectedPaths = paths;
+              },
+              opened: () => opened,
+            });
       status = { hostPid: runtime.hostPid, corePid: runtime.corePid, ...checks, modelCalls: 0 };
       window.close();
       return;

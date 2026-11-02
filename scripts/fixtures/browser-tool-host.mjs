@@ -122,6 +122,7 @@ void runDesktopHost(({ ctx }) => {
           'image-jobs',
           'image-preferences',
           'image-transcript',
+          'media-remember',
         ].includes(action)
       )
         throw new Error('Unknown browser test action.');
@@ -138,6 +139,20 @@ void runDesktopHost(({ ctx }) => {
       }
       const abort = new AbortController();
       try {
+        if (action === 'media-remember') {
+          agent.session.append(
+            'user/message',
+            {
+              id: `media-fixture-${id}`,
+              role: 'user',
+              source: { kind: 'user' },
+              content: request.content,
+            },
+            { surfaceOp: 'append' },
+          );
+          process.send({ test: 'browser-tool', id, result: { remembered: true } });
+          return;
+        }
         if (
           action === 'image-jobs' ||
           action === 'image-preferences' ||

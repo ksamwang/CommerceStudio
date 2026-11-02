@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { webContents } from 'electron';
 import { screenshotNoiseExpression } from './browser-screenshot-noise.mjs';
+import { checkBrowserMedia } from './browser-media-smoke.mjs';
 
 /** Real public tools -> authenticated Gateway -> visible Chromium, with zero model calls. */
 export async function checkBrowserAutomation(window, request, { waitFor, screenshot }) {
@@ -300,7 +301,9 @@ export async function checkBrowserAutomation(window, request, { waitFor, screens
     );
     await tool('browser_focus', { tabId });
     assert.equal((await tool('browser_close', { tabId })).state.closed, true);
+    const media = await checkBrowserMedia(request, sessionId);
     return {
+      ...media,
       browserRead: true,
       browserForms: true,
       browserTrustedInput: true,

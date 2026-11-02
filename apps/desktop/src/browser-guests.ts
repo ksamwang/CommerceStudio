@@ -287,6 +287,7 @@ export class DesktopBrowserGuests {
         tabId: 'tabId' in request.action ? (request.action.tabId ?? leaseId) : leaseId,
         data: JSON.stringify(result.data),
         ...(result.png ? { png: result.png } : {}),
+        ...(result.image ? { image: result.image } : {}),
       };
     } finally {
       this.observations.delete(request.id);

@@ -2,10 +2,24 @@ import { z } from 'zod';
 import { browserDevtoolsSchemas } from './browser-devtools-protocol.js';
 
 export const browserMaxPngBytes = 6_000_000;
+export const browserMaxMediaBytes = 12_000_000;
+const mediaBase64 = z.string().max(Math.ceil(browserMaxMediaBytes / 3) * 4);
+export const browserMediaFileSchema = z
+  .object({
+    name: z
+      .string()
+      .min(1)
+      .max(200)
+      .regex(/^[^\\/\x00-\x1f]+$/),
+    mediaType: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/gif']),
+    base64: mediaBase64,
+  })
+  .strict();
+export type BrowserMediaFile = z.infer<typeof browserMediaFileSchema>;
 const browserMaxPngBase64Length = Math.ceil(browserMaxPngBytes / 3) * 4;
 // The Gateway counts the complete JSON uplink frame before the receiver reads
-// it. Reserve room for the largest supported screenshot plus escaped metadata.
-export const browserStreamInboxBytes = browserMaxPngBase64Length + 2_000_000;
+// it. Reserve room for the largest supported image plus escaped metadata.
+export const browserStreamInboxBytes = Math.ceil(browserMaxMediaBytes / 3) * 4 + 2_000_000;
 
 export function browserUrl(value: string, applicationOrigin?: string): string {
   if (value.length > 4096 || !URL.canParse(value)) throw new Error('请提供完整的 HTTP(S) 网址。');
@@ -28,6 +42,15 @@ const tab = { tabId: identity.optional() };
 const target = { tabId: identity, ref: identity };
 export const browserActionSchema = z.discriminatedUnion('action', [
   ...browserDevtoolsSchemas,
+  z.object({ action: z.literal('image'), tabId: identity, url: z.string().max(4096) }).strict(),
+  // Host resolves session-owned attachment IDs; only bytes cross the desktop bridge.
+  z
+    .object({
+      action: z.literal('upload_attachment'),
+      ...target,
+      files: z.array(browserMediaFileSchema).min(1).max(9),
+    })
+    .strict(),
   z.object({ action: z.literal('connections') }).strict(),
   z.object({ action: z.literal('use'), connectionId: identity }).strict(),
   z.object({ action: z.literal('tabs') }).strict(),
@@ -106,6 +129,7 @@ export const browserSuccessSchema = z
     tabId: identity,
     data: z.string().max(150000),
     png: z.string().max(browserMaxPngBase64Length).optional(),
+    image: browserMediaFileSchema.optional(),
   })
   .strict();
 export type BrowserSuccess = z.infer<typeof browserSuccessSchema>;

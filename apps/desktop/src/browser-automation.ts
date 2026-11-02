@@ -1,6 +1,12 @@
 import { randomUUID, createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
-import { browserMaxPngBytes, type BrowserAction } from '@commerce/app/browser-protocol';
+import {
+  browserMaxPngBytes,
+  browserMaxMediaBytes,
+  type BrowserAction,
+  type BrowserMediaFile,
+} from '@commerce/app/browser-protocol';
+import { readBrowserImage, setBrowserImages } from './browser-media.js';
 import {
   browserDevtoolsSchemas,
   type BrowserDevtoolsAction,
@@ -602,7 +608,7 @@ export class BrowserAutomation {
   async execute(
     action: BrowserAction,
     external: AbortSignal,
-  ): Promise<{ data: object; png?: string }> {
+  ): Promise<{ data: object; png?: string; image?: BrowserMediaFile }> {
     if (this.busy) throw new Error('浏览器正在执行其他操作。');
     const signal = AbortSignal.any([external, this.interruption.signal]);
     this.check(signal);
@@ -612,6 +618,44 @@ export class BrowserAutomation {
       this.check(signal);
       if (this.devtools.pendingDialog && !['dialog', 'cdp'].includes(action.action))
         throw new Error('网页有待处理的弹窗，请先 browser_dialog status/accept/dismiss。');
+      if (action.action === 'image') {
+        if (!this.allowed(action.url)) throw new Error('不允许读取该图片地址。');
+        const epoch = this.epoch;
+        const image = await readBrowserImage(
+          (method, params) => this.send(method, params),
+          action.url,
+          () => {
+            this.check(signal);
+            if (epoch !== this.epoch) throw new Error('页面已变化，图片读取已中断。');
+          },
+        );
+        return { data: { url: action.url, source: 'browser-network', original: true }, image };
+      }
+      if (action.action === 'upload_attachment') {
+        const target = await this.resolve(action.ref, false);
+        if (target.info.disabled || target.info.tag !== 'input' || target.info.type !== 'file')
+          throw new Error('该引用不是可用的文件上传控件。');
+        if (
+          action.files.reduce((sum, file) => sum + Buffer.byteLength(file.base64, 'base64'), 0) >
+          browserMaxMediaBytes
+        )
+          throw new Error('本次上传合计超过 12 MB，请分批上传。');
+        await this.focusInput(signal);
+        await this.resolve(action.ref, false);
+        this.check(signal);
+        // Invalidate before dispatch: event handlers may navigate or an operation may be interrupted.
+        this.epoch++;
+        this.refs.clear();
+        this.screenshot = undefined;
+        const data = await this.call<object>(
+          target.objectId,
+          target.ref.session,
+          setBrowserImages,
+          [action.files],
+        );
+        this.check(signal);
+        return { data };
+      }
       if (browserDevtoolsSchemas.some((schema) => schema.shape.action.value === action.action)) {
         const task = action as BrowserDevtoolsAction;
         let data: object;

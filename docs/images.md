@@ -26,6 +26,10 @@
 
 提供商地址和凭据从 Harness 公开配置/凭据服务读取，不另建设置或保存第二份密钥。图像接口与现有对话接口分开路由，原有模型配置不被重写。
 
+## 浏览器商品图与生成原图上传
+
+`browser_image` 从会话所选浏览器读取商品图片 URL，返回原生图片附件和逐字节保存的原文件。`imagen.references` 使用图片附件 ID；生成结果继续使用现有 Harness 会话展示及 Rust job 恢复。`browser_upload_attachment` 可把本会话图片、原文件或生图结果送入观察到的网页 file input，生成 preview ID 自动使用原文件上传，不需要人工下载再选文件。两项能力对内置浏览器及 Chrome／Edge 扩展共用，不新增图像设置或店铺连接器。详见 [浏览器图片流转](browser.md#图片流转)。
+
 ## 工具与恢复
 
 `imagen` 提供 models、generate、status、list、cancel。参考图和蒙版使用本会话已经出现的 Harness 附件 ID。生成默认等待最多 600 秒，较慢的请求可用 status 查询原任务。
