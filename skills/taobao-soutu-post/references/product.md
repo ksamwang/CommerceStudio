@@ -7,7 +7,7 @@
 - 详情 API 的商品图片，按 layout 顺序排列，排除平台价格说明图。
 - 参考图片附件及持久任务 ID。不采集 SKU、规格、属性，也不在此阶段获取发布权限和上传配置。
 
-参考图为主图和详情的分布采样；完整 mainImages/detailImages 清单在 task.input.product 中。若关键细节在采样中不清楚，用 prepare 返回的 detailTabId 和已返回 URL 调用 `browser_image` 补充查看。图像附件 ID 用于视觉理解和 imagen.references，不能用远程 URL 代替引用附件。
+返回附件是主图和详情的分布采样，属于候选图片，不代表全部适合生图参考；完整 mainImages/detailImages 清单在 task.input.product 中。按 [选择生图参考](creative.md#选择生图参考) 筛出产品清晰的主图和实拍场景图。当前候选不足时，用 prepare 返回的 detailTabId 和已返回 URL 调用 `browser_image` 补看。选中的图片附件 ID 用于 imagen.references，不能用远程 URL 代替引用附件。
 
 以本次商品图片为准，不复用历史样例的 ID、图片或文案。无法从图片确认且影响创作的信息向用户询问；无法确认的功能、检测或认证不写入素材。推荐区商品不是本品资料。
 
