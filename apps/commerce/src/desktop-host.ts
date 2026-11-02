@@ -38,6 +38,17 @@ export async function runDesktopHost(
                 view: skillViewSchema.extend({ id: z.string() }),
                 source: z.unknown().optional(),
               }),
+              z.object({
+                type: z.literal('commerce-skill'),
+                id: z.string(),
+                action: z.literal('icon'),
+                view: skillViewSchema.extend({
+                  id: z.string(),
+                  revision: z.string(),
+                  iconRevision: z.string().nullable(),
+                }),
+                source: z.string().min(1),
+              }),
             ])
             .parse(message);
           const controller = runtime.ctx.commerceSkills;
@@ -46,7 +57,7 @@ export async function runDesktopHost(
               ? await controller.importSelected(request.view, request.source)
               : request.action === 'directory'
                 ? { path: await controller.directory(request.view) }
-                : undefined;
+                : await controller.selectIcon(request.view, request.source);
           if (!result) throw new Error('未知技能操作。');
           process.send?.({ type: 'commerce-skill-result', id: request.id, result });
         } catch (error) {

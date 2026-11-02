@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use std::{path::PathBuf, sync::Arc};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 mod images;
+mod skill_icons;
 mod skills;
 
 fn params<T: DeserializeOwned>(value: Value) -> Result<T, Value> {

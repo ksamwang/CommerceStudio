@@ -55,6 +55,10 @@ interface SkillActions {
   mutate(request: SkillMutation): Promise<{ id: string | null }>;
   import(view: SkillView, kind: 'file' | 'directory'): Promise<{ id: string } | null>;
   directory(view: SkillView & { id: string }): Promise<void>;
+  icon(view: SkillView & { id: string }): Promise<{ dataUrl: string | null; error: string | null }>;
+  chooseIcon(
+    view: SkillView & { id: string; revision: string; iconRevision: string | null },
+  ): Promise<{ id: string } | null>;
   plugins(): void;
   watch(listener: () => void): () => void;
 }
@@ -86,7 +90,38 @@ function SkillsPage({ actions }: { actions: SkillActions }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [dialog, setDialog] = useState<'create' | 'import' | 'remove' | null>(null);
+  const [dialog, setDialog] = useState<'create' | 'import' | 'remove' | 'icon' | null>(null);
+  const [iconTarget, setIconTarget] = useState<SkillItem | null>(null);
+  const [artwork, setArtwork] = useState<
+    Record<string, { dataUrl: string | null; error: string | null }>
+  >({});
+  const iconKey = (item: SkillItem) => `${item.id}:${item.icon?.revision ?? ''}`;
+  const iconSource = (item: SkillItem) => artwork[iconKey(item)]?.dataUrl ?? null;
+  const currentIcon =
+    iconTarget && (catalog.items.find((item) => item.id === iconTarget.id) ?? iconTarget);
+  useEffect(() => {
+    let active = true;
+    const items = detailOpen && detail ? [detail.item] : catalog.items;
+    for (const item of items) {
+      if (!item.icon || artwork[iconKey(item)]) continue;
+      void actions
+        .icon({ workspaceId, id: item.id })
+        .catch((error) => ({ dataUrl: null, error: String(error) }))
+        .then((value) => {
+          if (active) setArtwork((previous) => ({ ...previous, [iconKey(item)]: value }));
+        });
+    }
+    return () => {
+      active = false;
+    };
+  }, [
+    actions,
+    workspaceId,
+    catalog.items,
+    detail?.item.id,
+    detail?.item.icon?.revision,
+    detailOpen,
+  ]);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [body, setBody] = useState('');
@@ -201,7 +236,7 @@ function SkillsPage({ actions }: { actions: SkillActions }) {
     return () => {
       version.current++;
     };
-  }, [actions, selected, workspaceId, selectedRevision, detailOpen]);
+  }, [actions, selected, workspaceId, selectedRevision, current?.icon?.revision, detailOpen]);
   const navigate = (action: () => void) => {
     if (dirty) setDiscard(() => action);
     else action();
@@ -266,6 +301,29 @@ function SkillsPage({ actions }: { actions: SkillActions }) {
       await refresh();
       await loadDetail(result.id);
       setNotice('技能和附带资源已导入，可在会话中调用。');
+    });
+  const openIcon = (item: SkillItem) => {
+    setIconTarget(item);
+    setError('');
+    setNotice('');
+    setDialog('icon');
+  };
+  const changeIcon = (reset: boolean) =>
+    void run(async () => {
+      if (!currentIcon) return;
+      const target = {
+        workspaceId,
+        id: currentIcon.id,
+        revision: currentIcon.revision,
+        iconRevision: currentIcon.icon?.revision ?? null,
+      };
+      const result = reset
+        ? await actions.mutate({ ...target, action: 'icon-reset' })
+        : await actions.chooseIcon(target);
+      if (!result) return;
+      await refresh();
+      if (detailOpen && selected === target.id) await loadDetail(target.id);
+      setNotice(reset ? '已恢复默认图标。' : '图标已更新，并随技能目录保存。');
     });
   return (
     <main className="commerce-skills">
@@ -369,56 +427,70 @@ function SkillsPage({ actions }: { actions: SkillActions }) {
             </div>
             <div className="commerce-skills-grid">
               {items.map((item) => (
-                <button
-                  type="button"
-                  key={item.id}
-                  className="commerce-skill-row"
-                  aria-label={`查看技能 ${item.name}`}
-                  onClick={() =>
-                    navigate(() => {
-                      setEditing(false);
-                      dirtyRef.current = false;
-                      if (detail) actions.drafts.delete(detail.item.id);
-                      setSelected(item.id);
-                      setDetailOpen(true);
-                      setTab('description');
-                      setError('');
-                      setNotice('');
-                    })
-                  }
-                >
-                  <span className="commerce-skill-card-heading">
-                    <SkillIcon name={item.name} />
-                    <span className={`commerce-skill-state ${item.error ? 'is-error' : ''}`}>
-                      {status(item)}
-                    </span>
-                  </span>
-                  <strong className="commerce-skill-row-title" title={item.name}>
-                    {item.name}
-                  </strong>
-                  <span
-                    className="commerce-skill-row-description"
-                    title={item.description || item.error || undefined}
-                  >
-                    {item.description || item.error}
-                  </span>
-                  <span
-                    className="commerce-skill-row-source"
-                    title={
-                      item.scope === 'workspace'
-                        ? catalog.workspaces.find((workspace) => workspace.id === workspaceId)
-                            ?.title
-                        : item.provider
+                <div className="commerce-skill-card" key={item.id}>
+                  <button
+                    type="button"
+                    key={item.id}
+                    className="commerce-skill-row"
+                    aria-label={`查看技能 ${item.name}`}
+                    onClick={() =>
+                      navigate(() => {
+                        setEditing(false);
+                        dirtyRef.current = false;
+                        if (detail) actions.drafts.delete(detail.item.id);
+                        setSelected(item.id);
+                        setDetailOpen(true);
+                        setTab('description');
+                        setError('');
+                        setNotice('');
+                      })
                     }
                   >
-                    {sourceLabel(item.source)}
-                    {item.scope === 'workspace'
-                      ? ` · ${catalog.workspaces.find((workspace) => workspace.id === workspaceId)?.title ?? ''}`
-                      : !item.editable
-                        ? ' · 只读'
-                        : ''}
-                  </span>
-                </button>
+                    <span className="commerce-skill-card-heading">
+                      <SkillIcon name={item.name} src={iconSource(item)} />
+                      <span className={`commerce-skill-state ${item.error ? 'is-error' : ''}`}>
+                        {status(item)}
+                      </span>
+                    </span>
+                    <strong className="commerce-skill-row-title" title={item.name}>
+                      {item.name}
+                    </strong>
+                    <span
+                      className="commerce-skill-row-description"
+                      title={item.description || item.error || undefined}
+                    >
+                      {item.description || item.error}
+                    </span>
+                    <span
+                      className="commerce-skill-row-source"
+                      title={
+                        item.scope === 'workspace'
+                          ? catalog.workspaces.find((workspace) => workspace.id === workspaceId)
+                              ?.title
+                          : item.provider
+                      }
+                    >
+                      {sourceLabel(item.source)}
+                      {item.scope === 'workspace'
+                        ? ` · ${catalog.workspaces.find((workspace) => workspace.id === workspaceId)?.title ?? ''}`
+                        : !item.editable
+                          ? ' · 只读'
+                          : ''}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className="commerce-skill-card-icon-trigger"
+                    aria-label={`${item.editable ? '修改' : '查看'} ${item.name} 的图标`}
+                    title={item.editable ? '修改图标' : '查看图标'}
+                    disabled={busy}
+                    onClick={() => openIcon(item)}
+                  >
+                    <span className="commerce-skill-icon-edit">
+                      <IconEditOutlineRegular size={11} />
+                    </span>
+                  </button>
+                </div>
               ))}
             </div>
             {!loading && !items.length && (
@@ -472,7 +544,19 @@ function SkillsPage({ actions }: { actions: SkillActions }) {
               <>
                 <div className="commerce-skill-detail-heading">
                   <div className="commerce-skill-detail-identity">
-                    <SkillIcon name={detail.item.name} size={48} />
+                    <button
+                      type="button"
+                      className="commerce-skill-icon-button"
+                      aria-label="设置技能图标"
+                      title="设置技能图标"
+                      disabled={busy || dirty}
+                      onClick={() => openIcon(detail.item)}
+                    >
+                      <SkillIcon name={detail.item.name} size={48} src={iconSource(detail.item)} />
+                      <span className="commerce-skill-icon-edit">
+                        <IconEditOutlineRegular size={11} />
+                      </span>
+                    </button>
                     <div>
                       <h2>{detail.item.name}</h2>
                       <p>{detail.item.description}</p>
@@ -655,6 +739,78 @@ function SkillsPage({ actions }: { actions: SkillActions }) {
           </section>
         )}
       </div>
+      <Modal
+        open={dialog === 'icon'}
+        title="技能图标"
+        closeLabel="关闭"
+        className="commerce-skill-dialog"
+        contentClassName="commerce-skill-dialog-content"
+        onClose={() => {
+          if (!busy) setDialog(null);
+        }}
+        footer={
+          <Button disabled={busy} onClick={() => setDialog(null)}>
+            完成
+          </Button>
+        }
+      >
+        {currentIcon && (
+          <div className="commerce-skill-form">
+            <div className="commerce-skill-icon-preview">
+              <SkillIcon name={currentIcon.name} size={80} src={iconSource(currentIcon)} />
+              <div>
+                <strong>{currentIcon.name}</strong>
+                <p className="commerce-skills-muted">
+                  {currentIcon.icon?.custom
+                    ? '自定义图标'
+                    : currentIcon.icon
+                      ? '技能自带图标'
+                      : '默认图标'}
+                </p>
+              </div>
+            </div>
+            {currentIcon.editable ? (
+              <>
+                <p className="commerce-skills-muted">
+                  选择 SVG、PNG 或 WebP，最大 256
+                  KB，建议使用方形图片。图标保存在技能目录中，导入和迁移时一并保留。
+                </p>
+                <div className="commerce-skills-actions">
+                  <Button
+                    variant="outline"
+                    icon={<IconFolderOpenOutlineRegular size={16} />}
+                    disabled={busy}
+                    onClick={() => changeIcon(false)}
+                  >
+                    {busy ? '正在更新…' : '选择本地图标'}
+                  </Button>
+                  <Button
+                    disabled={busy || !currentIcon.icon?.custom}
+                    onClick={() => changeIcon(true)}
+                  >
+                    恢复默认
+                  </Button>
+                </div>
+                <p className="commerce-skills-muted">
+                  恢复默认后使用技能自带图标；没有自带图标时使用自动图标。
+                </p>
+              </>
+            ) : (
+              <p className="commerce-skills-muted">此技能由内置组件或插件提供，图标由来源管理。</p>
+            )}
+            {(error || currentIcon.icon?.error || artwork[iconKey(currentIcon)]?.error) && (
+              <p className="commerce-skills-error" role="alert">
+                {error || currentIcon.icon?.error || artwork[iconKey(currentIcon)]?.error}
+              </p>
+            )}
+            {notice && (
+              <p role="status" className="commerce-skills-muted">
+                {notice}
+              </p>
+            )}
+          </div>
+        )}
+      </Modal>
       <Modal
         open={dialog === 'create'}
         className="commerce-skill-dialog commerce-skill-create-dialog"
@@ -918,6 +1074,8 @@ export function mountSkills(ctx: Context) {
     mutate: (request) => remote.mutate(request).then(unwrap),
     import: (view, kind) => window.commerceDesktop.importSkill({ ...view, kind }),
     directory: (view) => window.commerceDesktop.openSkillDirectory(view),
+    icon: (view) => remote.icon(view).then(unwrap),
+    chooseIcon: (view) => window.commerceDesktop.chooseSkillIcon(view),
     plugins: () => ctx.pluginNavigation.openList(),
     watch: (listener) => {
       listeners.add(listener);

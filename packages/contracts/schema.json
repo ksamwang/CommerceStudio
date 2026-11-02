@@ -5,76 +5,88 @@
   "type": "object",
   "properties": {
     "core.health": {
-      "$ref": "#/$defs/Method15"
+      "$ref": "#/$defs/Method18"
     },
     "image.cacheCatalog": {
-      "$ref": "#/$defs/Method8"
-    },
-    "image.cancel": {
-      "$ref": "#/$defs/Method13"
-    },
-    "image.catalogCache": {
-      "$ref": "#/$defs/Method7"
-    },
-    "image.claim": {
-      "$ref": "#/$defs/Method13"
-    },
-    "image.create": {
       "$ref": "#/$defs/Method11"
     },
-    "image.get": {
-      "$ref": "#/$defs/Method13"
-    },
-    "image.list": {
-      "$ref": "#/$defs/Method12"
-    },
-    "image.preferences": {
-      "$ref": "#/$defs/Method9"
-    },
-    "image.select": {
-      "$ref": "#/$defs/Method10"
-    },
-    "image.settle": {
-      "$ref": "#/$defs/Method14"
-    },
-    "product.create": {
+    "image.cancel": {
       "$ref": "#/$defs/Method16"
     },
-    "skill.import": {
-      "$ref": "#/$defs/Method6"
+    "image.catalogCache": {
+      "$ref": "#/$defs/Method10"
     },
-    "skill.read": {
-      "$ref": "#/$defs/Method2"
+    "image.claim": {
+      "$ref": "#/$defs/Method16"
     },
-    "skill.remove": {
-      "$ref": "#/$defs/Method5"
+    "image.create": {
+      "$ref": "#/$defs/Method14"
     },
-    "skill.scan": {
-      "$ref": "#/$defs/Method"
+    "image.get": {
+      "$ref": "#/$defs/Method16"
     },
-    "skill.toggle": {
-      "$ref": "#/$defs/Method4"
+    "image.list": {
+      "$ref": "#/$defs/Method15"
     },
-    "skill.write": {
-      "$ref": "#/$defs/Method3"
+    "image.preferences": {
+      "$ref": "#/$defs/Method12"
     },
-    "task.advance": {
-      "$ref": "#/$defs/Method18"
+    "image.select": {
+      "$ref": "#/$defs/Method13"
     },
-    "task.approve": {
-      "$ref": "#/$defs/Method20"
-    },
-    "task.create": {
+    "image.settle": {
       "$ref": "#/$defs/Method17"
     },
+    "product.create": {
+      "$ref": "#/$defs/Method19"
+    },
+    "skill.iconInfo": {
+      "$ref": "#/$defs/Method"
+    },
+    "skill.iconRead": {
+      "$ref": "#/$defs/Method2"
+    },
+    "skill.iconSet": {
+      "$ref": "#/$defs/Method3"
+    },
+    "skill.import": {
+      "$ref": "#/$defs/Method9"
+    },
+    "skill.read": {
+      "$ref": "#/$defs/Method5"
+    },
+    "skill.remove": {
+      "$ref": "#/$defs/Method8"
+    },
+    "skill.scan": {
+      "$ref": "#/$defs/Method4"
+    },
+    "skill.toggle": {
+      "$ref": "#/$defs/Method7"
+    },
+    "skill.write": {
+      "$ref": "#/$defs/Method6"
+    },
+    "task.advance": {
+      "$ref": "#/$defs/Method21"
+    },
+    "task.approve": {
+      "$ref": "#/$defs/Method23"
+    },
+    "task.create": {
+      "$ref": "#/$defs/Method20"
+    },
     "task.get": {
-      "$ref": "#/$defs/Method18"
+      "$ref": "#/$defs/Method21"
     },
     "task.list": {
-      "$ref": "#/$defs/Method19"
+      "$ref": "#/$defs/Method22"
     }
   },
   "required": [
+    "skill.iconInfo",
+    "skill.iconRead",
+    "skill.iconSet",
     "skill.scan",
     "skill.read",
     "skill.write",
@@ -775,12 +787,33 @@
       "type": "object",
       "properties": {
         "params": {
-          "$ref": "#/$defs/SkillRoots"
+          "$ref": "#/$defs/SkillPath"
+        },
+        "result": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SkillIcon"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "params"
+      ]
+    },
+    "Method10": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/Empty"
         },
         "result": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/SkillFile"
+            "$ref": "#/$defs/ImageCatalogCache"
           }
         }
       },
@@ -789,7 +822,37 @@
         "result"
       ]
     },
-    "Method10": {
+    "Method11": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/CacheImageCatalog"
+        },
+        "result": {
+          "$ref": "#/$defs/ImageCatalogCache"
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method12": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/Empty"
+        },
+        "result": {
+          "$ref": "#/$defs/ImagePreferences"
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method13": {
       "type": "object",
       "properties": {
         "params": {
@@ -804,7 +867,7 @@
         "result"
       ]
     },
-    "Method11": {
+    "Method14": {
       "type": "object",
       "properties": {
         "params": {
@@ -819,7 +882,7 @@
         "result"
       ]
     },
-    "Method12": {
+    "Method15": {
       "type": "object",
       "properties": {
         "params": {
@@ -837,7 +900,7 @@
         "result"
       ]
     },
-    "Method13": {
+    "Method16": {
       "type": "object",
       "properties": {
         "params": {
@@ -852,7 +915,7 @@
         "result"
       ]
     },
-    "Method14": {
+    "Method17": {
       "type": "object",
       "properties": {
         "params": {
@@ -867,7 +930,7 @@
         "result"
       ]
     },
-    "Method15": {
+    "Method18": {
       "type": "object",
       "properties": {
         "params": {
@@ -882,7 +945,7 @@
         "result"
       ]
     },
-    "Method16": {
+    "Method19": {
       "type": "object",
       "properties": {
         "params": {
@@ -897,7 +960,22 @@
         "result"
       ]
     },
-    "Method17": {
+    "Method2": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/SkillPath"
+        },
+        "result": {
+          "$ref": "#/$defs/SkillIconImage"
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method20": {
       "type": "object",
       "properties": {
         "params": {
@@ -912,7 +990,7 @@
         "result"
       ]
     },
-    "Method18": {
+    "Method21": {
       "type": "object",
       "properties": {
         "params": {
@@ -927,7 +1005,7 @@
         "result"
       ]
     },
-    "Method19": {
+    "Method22": {
       "type": "object",
       "properties": {
         "params": {
@@ -945,22 +1023,7 @@
         "result"
       ]
     },
-    "Method2": {
-      "type": "object",
-      "properties": {
-        "params": {
-          "$ref": "#/$defs/SkillPath"
-        },
-        "result": {
-          "$ref": "#/$defs/SkillDocument"
-        }
-      },
-      "required": [
-        "params",
-        "result"
-      ]
-    },
-    "Method20": {
+    "Method23": {
       "type": "object",
       "properties": {
         "params": {
@@ -979,7 +1042,7 @@
       "type": "object",
       "properties": {
         "params": {
-          "$ref": "#/$defs/WriteSkill"
+          "$ref": "#/$defs/SetSkillIcon"
         },
         "result": {
           "$ref": "#/$defs/SkillDocument"
@@ -994,10 +1057,13 @@
       "type": "object",
       "properties": {
         "params": {
-          "$ref": "#/$defs/ChangeSkill"
+          "$ref": "#/$defs/SkillRoots"
         },
         "result": {
-          "$ref": "#/$defs/SkillDocument"
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SkillFile"
+          }
         }
       },
       "required": [
@@ -1009,10 +1075,10 @@
       "type": "object",
       "properties": {
         "params": {
-          "$ref": "#/$defs/ChangeSkill"
+          "$ref": "#/$defs/SkillPath"
         },
         "result": {
-          "$ref": "#/$defs/Empty"
+          "$ref": "#/$defs/SkillDocument"
         }
       },
       "required": [
@@ -1024,7 +1090,7 @@
       "type": "object",
       "properties": {
         "params": {
-          "$ref": "#/$defs/ImportSkill"
+          "$ref": "#/$defs/WriteSkill"
         },
         "result": {
           "$ref": "#/$defs/SkillDocument"
@@ -1039,13 +1105,10 @@
       "type": "object",
       "properties": {
         "params": {
-          "$ref": "#/$defs/Empty"
+          "$ref": "#/$defs/ChangeSkill"
         },
         "result": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/ImageCatalogCache"
-          }
+          "$ref": "#/$defs/SkillDocument"
         }
       },
       "required": [
@@ -1057,10 +1120,10 @@
       "type": "object",
       "properties": {
         "params": {
-          "$ref": "#/$defs/CacheImageCatalog"
+          "$ref": "#/$defs/ChangeSkill"
         },
         "result": {
-          "$ref": "#/$defs/ImageCatalogCache"
+          "$ref": "#/$defs/Empty"
         }
       },
       "required": [
@@ -1072,10 +1135,10 @@
       "type": "object",
       "properties": {
         "params": {
-          "$ref": "#/$defs/Empty"
+          "$ref": "#/$defs/ImportSkill"
         },
         "result": {
-          "$ref": "#/$defs/ImagePreferences"
+          "$ref": "#/$defs/SkillDocument"
         }
       },
       "required": [
@@ -1146,6 +1209,34 @@
         }
       },
       "additionalProperties": false
+    },
+    "SetSkillIcon": {
+      "type": "object",
+      "properties": {
+        "iconRevision": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "path": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        },
+        "source": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "revision"
+      ]
     },
     "SettleImageJob": {
       "type": "object",
@@ -1221,6 +1312,16 @@
             "null"
           ]
         },
+        "icon": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SkillIcon"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "modelInvocable": {
           "type": "boolean"
         },
@@ -1246,6 +1347,50 @@
         "modelInvocable",
         "userInvocable"
       ]
+    },
+    "SkillIcon": {
+      "type": "object",
+      "properties": {
+        "custom": {
+          "type": "boolean"
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "path": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "revision",
+        "custom"
+      ]
+    },
+    "SkillIconImage": {
+      "type": "object",
+      "properties": {
+        "dataUrl": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
     },
     "SkillPath": {
       "type": "object",

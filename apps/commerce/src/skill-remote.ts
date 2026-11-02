@@ -6,6 +6,12 @@ import type {
 } from '@deepseek-ai/dsh-typert-protocol';
 
 export const skillViewSchema = z.object({ workspaceId: z.string().nullable() }).strict();
+const iconSchema = z.object({
+  path: z.string(),
+  revision: z.string(),
+  custom: z.boolean(),
+  error: z.string().nullable(),
+});
 export const skillItemSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -20,6 +26,7 @@ export const skillItemSchema = z.object({
   modelInvocable: z.boolean(),
   userInvocable: z.boolean(),
   error: z.string().nullable(),
+  icon: iconSchema.nullable(),
 });
 export const skillCatalogSchema = z.object({
   workspaces: z.array(z.object({ id: z.string(), title: z.string() })),
@@ -47,6 +54,13 @@ export const skillMutationSchema = z.discriminatedUnion('action', [
     .extend({ action: z.literal('toggle'), revision: z.string(), enabled: z.boolean() })
     .strict(),
   target.extend({ action: z.literal('remove'), revision: z.string() }).strict(),
+  target
+    .extend({
+      action: z.literal('icon-reset'),
+      revision: z.string(),
+      iconRevision: z.string().nullable(),
+    })
+    .strict(),
 ]);
 export type SkillView = z.infer<typeof skillViewSchema>;
 export type SkillItem = z.infer<typeof skillItemSchema>;
@@ -57,6 +71,7 @@ const definitions = [
   ['catalog', skillViewSchema, skillCatalogSchema],
   ['detail', target, skillDetailSchema],
   ['mutate', skillMutationSchema, z.object({ id: z.string().nullable() })],
+  ['icon', target, z.object({ dataUrl: z.string().nullable(), error: z.string().nullable() })],
 ] as const;
 export const skillRemote: TypertRemoteContribution = {
   package: '@commerce/app',
@@ -111,6 +126,9 @@ declare module '@deepseek-ai/dsh-typert-protocol' {
       catalog(request: SkillView): Promise<RemoteResult<SkillCatalog>>;
       detail(request: SkillView & { id: string }): Promise<RemoteResult<SkillDetail>>;
       mutate(request: SkillMutation): Promise<RemoteResult<{ id: string | null }>>;
+      icon(
+        request: SkillView & { id: string },
+      ): Promise<RemoteResult<{ dataUrl: string | null; error: string | null }>>;
     };
   }
 }

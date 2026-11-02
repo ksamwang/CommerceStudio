@@ -147,6 +147,12 @@ pub struct Method<P, R> {
 /// Type-generation input only. Method names and payloads originate in Rust.
 #[derive(JsonSchema)]
 pub struct CommerceProtocol {
+    #[serde(rename = "skill.iconInfo")]
+    pub skill_icon_info: Method<SkillPath, Option<SkillIcon>>,
+    #[serde(rename = "skill.iconRead")]
+    pub skill_icon_read: Method<SkillPath, SkillIconImage>,
+    #[serde(rename = "skill.iconSet")]
+    pub skill_icon_set: Method<SetSkillIcon, SkillDocument>,
     #[serde(rename = "skill.scan")]
     pub skill_scan: Method<SkillRoots, Vec<SkillFile>>,
     #[serde(rename = "skill.read")]

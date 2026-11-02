@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdir, writeFile, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { nativeTheme } from 'electron';
+import { nativeTheme, nativeImage } from 'electron';
 
 export async function checkSkills(
   window,
@@ -96,6 +96,37 @@ export async function checkSkills(
   const catalog = await request('skill-catalog');
   const created = catalog.items.find((item) => item.name === 'smoke-managed');
   assert(created.effective && created.editable);
+  const iconFile = join(directory, 'chosen-skill-icon.png');
+  await writeFile(
+    iconFile,
+    nativeImage
+      .createFromBitmap(Buffer.from([190, 95, 35, 255]), { width: 1, height: 1 })
+      .resize({ width: 64, height: 64 })
+      .toPNG(),
+  );
+  await evaluate('document.querySelector("button[aria-label=设置技能图标]").click()');
+  await waitFor('Boolean(document.querySelector("[role=dialog]"))', 'Skill artwork dialog');
+  await inspectDialog('-skill-icon-dialog');
+  selectPaths([iconFile]);
+  await click('选择本地图标');
+  await waitFor(
+    'document.querySelector("[role=dialog]").textContent.includes("自定义图标") && document.querySelector("[role=dialog] img")?.complete',
+    'Native icon selection and preview',
+  );
+  await screenshot('-skill-icon-custom');
+  const iconCatalog = (await request('skill-catalog')).items.find((item) => item.id === created.id);
+  assert(iconCatalog.icon.custom);
+  assert(
+    (await readFile(join(created.path, '..', iconCatalog.icon.path))).length > 0,
+    'Image stored with skill',
+  );
+  await click('恢复默认');
+  await waitFor(
+    'document.querySelector("[role=dialog]").textContent.includes("默认图标") && !document.querySelector("[role=dialog] img")',
+    'Default icon restored',
+  );
+  await click('完成');
+  await waitFor('!document.querySelector("[role=dialog]")', 'Artwork dialog dismissed');
   await click('← 返回技能列表');
   await waitFor(
     'Boolean(document.querySelector(".commerce-skills-grid .commerce-skill-row"))',

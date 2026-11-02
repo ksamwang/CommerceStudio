@@ -15,4 +15,10 @@ export interface DesktopBridge {
     kind: 'file' | 'directory';
   }): Promise<{ id: string } | null>;
   openSkillDirectory(request: { workspaceId: string | null; id: string }): Promise<void>;
+  chooseSkillIcon(request: {
+    workspaceId: string | null;
+    id: string;
+    revision: string;
+    iconRevision: string | null;
+  }): Promise<{ id: string } | null>;
 }

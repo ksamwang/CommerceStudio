@@ -10,14 +10,14 @@ use std::{
     path::{Path, PathBuf},
 };
 
-type Result<T> = std::result::Result<T, Value>;
-fn error(e: impl ToString) -> Value {
+pub(super) type Result<T> = std::result::Result<T, Value>;
+pub(super) fn error(e: impl ToString) -> Value {
     json!({"code":-32000,"message":e.to_string()})
 }
-fn require(ok: bool, message: &str) -> Result<()> {
+pub(super) fn require(ok: bool, message: &str) -> Result<()> {
     if ok { Ok(()) } else { Err(error(message)) }
 }
-fn revision(raw: &str) -> String {
+pub(super) fn revision(raw: &str) -> String {
     format!("{:x}", Sha256::digest(raw.as_bytes()))
 }
 fn key(name: &str) -> Yaml {
@@ -37,7 +37,7 @@ fn flag(data: &Mapping, name: &str, default: bool) -> Result<bool> {
         _ => Err(error(format!("{name} 必须是布尔值。"))),
     }
 }
-fn parse(raw: &str) -> Result<(Mapping, String)> {
+pub(super) fn parse(raw: &str) -> Result<(Mapping, String)> {
     require(raw.len() <= 512_000, "技能文件不能超过 512 KB。")?;
     let normalized = raw.replace("\r\n", "\n");
     let rest = normalized
@@ -93,6 +93,7 @@ fn entry(path: &Path, raw: &str) -> SkillFile {
         model_invocable: false,
         user_invocable: false,
         error: None,
+        icon: super::skill_icons::info(path),
     };
     if path.file_name().is_some_and(|name| name != "SKILL.md") {
         item.name = path
@@ -112,14 +113,14 @@ fn entry(path: &Path, raw: &str) -> SkillFile {
     }
     item
 }
-fn read(path: &Path) -> Result<String> {
+pub(super) fn read(path: &Path) -> Result<String> {
     require(
         fs::metadata(path).map_err(error)?.len() <= 512_000,
         "技能文件不能超过 512 KB。",
     )?;
     fs::read_to_string(path).map_err(error)
 }
-fn atomic(path: &Path, raw: &[u8]) -> Result<()> {
+pub(super) fn atomic(path: &Path, raw: &[u8]) -> Result<()> {
     fs::create_dir_all(path.parent().ok_or_else(|| error("无效路径。"))?).map_err(error)?;
     let temp = path.with_extension(format!("tmp-{}", uuid::Uuid::new_v4()));
     let result = (|| -> std::io::Result<()> {
@@ -226,6 +227,20 @@ impl Skills {
     }
     pub fn dispatch(&mut self, method: &str, value: Value) -> Result<Value> {
         match method {
+            "skill.iconInfo" => {
+                let input: SkillPath = super::params(value)?;
+                Ok(json!(super::skill_icons::info(Path::new(&input.path))))
+            }
+            "skill.iconRead" => {
+                let input: SkillPath = super::params(value)?;
+                Ok(json!(super::skill_icons::image(Path::new(&input.path))))
+            }
+            "skill.iconSet" => {
+                let input: SetSkillIcon = super::params(value)?;
+                let path = input.path.clone();
+                super::skill_icons::set(input)?;
+                Ok(json!(document(Path::new(&path))?))
+            }
             "skill.scan" => {
                 let input: SkillRoots = super::params(value)?;
                 let mut items = vec![];
@@ -257,6 +272,7 @@ impl Skills {
                                 model_invocable: false,
                                 user_invocable: false,
                                 error: Some(e["message"].as_str().unwrap_or("读取失败").into()),
+                                icon: super::skill_icons::info(&path),
                             }),
                         }
                     }
@@ -403,6 +419,7 @@ impl Skills {
                         }
                     } else {
                         fs::write(staging.join("SKILL.md"), raw).map_err(error)?;
+                        super::skill_icons::import_flat(&path, &staging)?;
                     }
                     parse(&read(&staging.join("SKILL.md"))?)?;
                     fs::rename(&staging, &target).map_err(error)?;

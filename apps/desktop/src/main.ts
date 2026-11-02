@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell, nativeImage } from 'electron';
 import { fork, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
@@ -37,8 +37,13 @@ const skillRequests = new Map<
   }
 >();
 function requestSkill(
-  action: 'import' | 'directory',
-  view: { workspaceId: string | null; id?: string },
+  action: 'import' | 'directory' | 'icon',
+  view: {
+    workspaceId: string | null;
+    id?: string;
+    revision?: string;
+    iconRevision?: string | null;
+  },
   source?: string,
 ) {
   return new Promise<{ id?: string; path?: string }>((resolve, reject) => {
@@ -230,6 +235,38 @@ function registerDesktopIpc(browser: DesktopBrowserGuests) {
     if (!result.path) throw new Error('技能目录不可用。');
     const error = await shell.openPath(result.path);
     if (error) throw new Error(error);
+  });
+  handle('commerce:skill:icon', async (value) => {
+    const view = skillView(value);
+    if (
+      !view.id ||
+      !value ||
+      typeof value !== 'object' ||
+      !('revision' in value) ||
+      typeof value.revision !== 'string' ||
+      !('iconRevision' in value) ||
+      (value.iconRevision !== null && typeof value.iconRevision !== 'string')
+    )
+      throw new Error('无效的技能图标操作。');
+    const result = await dialog.showOpenDialog(window!, {
+      title: '选择技能图标',
+      properties: ['openFile'],
+      filters: [{ name: '技能图标', extensions: ['svg', 'png', 'webp'] }],
+    });
+    if (result.canceled || !result.filePaths[0]) return null;
+    const source = await realpath(result.filePaths[0]);
+    if (!source.toLowerCase().endsWith('.svg') && nativeImage.createFromPath(source).isEmpty())
+      throw new Error('无法读取这张图片，请选择有效的 PNG 或 WebP 图标。');
+    return requestSkill(
+      'icon',
+      {
+        workspaceId: view.workspaceId,
+        id: view.id,
+        revision: value.revision,
+        iconRevision: value.iconRevision,
+      },
+      source,
+    );
   });
   handle('commerce:browser:acquire', (workspace) =>
     browser.acquire(window!.webContents, workspace),

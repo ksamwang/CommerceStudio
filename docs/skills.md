@@ -21,6 +21,16 @@
 
 同名优先级由 Harness 决定，页面标注当前生效项与被覆盖项。工作区同名技能优先于应用技能；不同工作区各自解析。
 
+## 自定义图标
+
+点击卡片左上角图标或详情页图标，打开“技能图标”。可使用原生文件选择器上传 SVG、PNG、WebP（最大 256 KB）；弹窗中预览结果，也可恢复默认。内置或插件提供的只读技能可查看图标，其资源仍由来源管理。
+
+自定义图片及 `assets/commerce-icon.json` 配置保存在技能目录，单文件技能使用同级 `.commerce-icons/`。导入完整技能或单文件技能都会携带已选图标。设置图标不修改 SKILL.md、调用策略或其它已有资源；恢复默认仅移除图标配置，已复制的图片资源保留。
+
+没有自定义配置时，依次读取 SKILL.md 的 `metadata.icon`、`agents/openai.yaml` 的 `interface.icon_large` / `icon_small`，或 `assets/icon.svg` / `icon.png` / `icon.webp`。这些路径相对于技能目录。没有图片时显示默认 SVG 标记。图标有问题时仍可查看和调用技能，在图标弹窗中显示错误并允许恢复。
+
+仓库自绘的用途图标位于 `assets/skill-icons/`。`node scripts/backfill-skill-icons.mjs` 可为现有本地技能补齐对应图标；它跳过已配置图标及格式错误的技能，不覆盖用户资源。图标按需单独读取，不把全部图片塞进技能目录响应。
+
 ## 可导入的商品草稿技能
 
 仓库的 [amazon-listing-draft](../skills/amazon-listing-draft/SKILL.md) 是独立技能包，可通过“导入完整目录”选择 `skills/amazon-listing-draft`，安装为应用或工作区技能。它不会在框架启动时自动注册业务工具或创建业务数据库。

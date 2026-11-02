@@ -1,4 +1,6 @@
-/** Stable visual identities for skills without requiring icon assets or model calls. */
+import { useState } from 'react';
+import builtinIcon from '../../../../assets/skill-icons/diagnose-windows-sandbox-acl.svg';
+/** Skill artwork with a stable fallback when an asset is missing or cannot decode. */
 const marks = [
   <>
     <path d="m16 5 10 6v10l-10 6-10-6V11L16 5Z" />
@@ -32,29 +34,47 @@ const marks = [
 ];
 const tones = ['blue', 'violet', 'teal', 'amber', 'rose', 'slate'];
 
-export function SkillIcon({ name, size = 44 }: { name: string; size?: number }) {
+export function SkillIcon({
+  name,
+  size = 44,
+  src,
+}: {
+  name: string;
+  size?: number;
+  src?: string | null;
+}) {
+  const [failed, setFailed] = useState<string | null>(null);
+  const source =
+    src ||
+    (name === 'diagnose-windows-sandbox-acl'
+      ? `data:image/svg+xml,${encodeURIComponent(builtinIcon)}`
+      : null);
   let hash = 2166136261;
   for (const character of name) hash = Math.imul(hash ^ character.codePointAt(0)!, 16777619);
   const mark = (hash >>> 0) % marks.length;
   const tone = tones[(hash >>> 8) % tones.length];
   return (
     <span
-      className={`commerce-skill-icon commerce-skill-icon--${tone}`}
+      className={`commerce-skill-icon commerce-skill-icon--${tone} ${source && failed !== source ? 'has-image' : ''}`}
       style={{ width: size, height: size }}
       aria-hidden="true"
     >
-      <svg
-        width="30"
-        height="30"
-        viewBox="0 0 32 32"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.7"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        {marks[mark]}
-      </svg>
+      {source && failed !== source ? (
+        <img src={source} alt="" onError={() => setFailed(source)} />
+      ) : (
+        <svg
+          width="30"
+          height="30"
+          viewBox="0 0 32 32"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          {marks[mark]}
+        </svg>
+      )}
     </span>
   );
 }

@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve, relative, isAbsolute, sep } from 'node:path';
-import type { SkillFile } from '@commerce/contracts';
+import type { SkillFile, SkillIcon } from '@commerce/contracts';
 import type {} from '@commerce/harness-integration/framework';
 import {
   skillMutationSchema,
@@ -23,6 +23,8 @@ const normalized = (path: string) =>
     .replace(/^\\\\\?\\/, '')
     .toLowerCase();
 const identity = (path: string) => createHash('sha256').update(normalized(path)).digest('hex');
+const iconValue = (icon: SkillIcon | null | undefined) =>
+  icon ? { ...icon, error: icon.error ?? null } : null;
 const inside = (root: string, path: string) => {
   const rel = relative(root, path);
   return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
@@ -131,6 +133,7 @@ export class SkillController extends TypertRemoteService {
         modelInvocable: file.modelInvocable,
         userInvocable: file.userInvocable,
         error: file.error ?? null,
+        icon: iconValue(file.icon),
       };
     };
     for (const file of files) {
@@ -154,6 +157,11 @@ export class SkillController extends TypertRemoteService {
         modelInvocable: skill.invocation.modelInvocable,
         userInvocable: skill.invocation.userInvocable,
         error: null,
+        icon: iconValue(
+          skill.path
+            ? await this.ctx.commerceCore.request('skill.iconInfo', { path: skill.path })
+            : null,
+        ),
       });
     }
     return {
@@ -174,6 +182,14 @@ export class SkillController extends TypertRemoteService {
     return item;
   }
   @Remote
+  async icon(request: SkillView & { id: string }) {
+    const item = await this.target(request);
+    const image = item.path
+      ? await this.ctx.commerceCore.request('skill.iconRead', { path: item.path })
+      : null;
+    return { dataUrl: image?.dataUrl ?? null, error: image?.error ?? null };
+  }
+  @Remote
   async detail(request: SkillView & { id: string }): Promise<SkillDetail> {
     const view = request;
     const item = await this.target(view);
@@ -181,7 +197,12 @@ export class SkillController extends TypertRemoteService {
       try {
         const doc = await this.ctx.commerceCore.request('skill.read', { path: item.path });
         return {
-          item: { ...item, revision: doc.entry.revision, error: doc.entry.error ?? null },
+          item: {
+            ...item,
+            revision: doc.entry.revision,
+            error: doc.entry.error ?? null,
+            icon: iconValue(doc.entry.icon),
+          },
           raw: doc.raw,
           resources: doc.resources,
         };
@@ -221,6 +242,13 @@ export class SkillController extends TypertRemoteService {
           revision: request.revision,
           enabled: request.enabled,
         });
+      else if (request.action === 'icon-reset')
+        await this.ctx.commerceCore.request('skill.iconSet', {
+          path,
+          source: null,
+          revision: request.revision,
+          iconRevision: request.iconRevision,
+        });
       else
         await this.ctx.commerceCore.request('skill.remove', {
           path,
@@ -243,6 +271,20 @@ export class SkillController extends TypertRemoteService {
     });
     this.invalidate();
     return { id: identity(doc.entry.path) };
+  }
+  async selectIcon(
+    view: SkillView & { id: string; revision: string; iconRevision: string | null },
+    source: string,
+  ) {
+    const item = await this.target(view, true);
+    await this.ctx.commerceCore.request('skill.iconSet', {
+      path: item.path!,
+      source,
+      revision: view.revision,
+      iconRevision: view.iconRevision,
+    });
+    this.invalidate();
+    return { id: item.id };
   }
   async directory(view: SkillView & { id: string }) {
     const item = await this.target(view);

@@ -102,3 +102,94 @@ test('import copies a complete resource bundle without overwriting and uninstall
   ).toBe('print("test")');
   expect(await readFile(join(source, 'SKILL.md'), 'utf8')).toBe(raw('imported'));
 });
+test('skill artwork persists, travels with imports and restores its original image without rewriting instructions', async () => {
+  const { directory, client } = await fixture();
+  const path = join(directory, 'skills', 'artwork', 'SKILL.md');
+  const original = await client.request('skill.write', {
+    path,
+    raw: raw('artwork'),
+    revision: null,
+  });
+  await mkdir(join(path, '..', 'assets'));
+  const packaged =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><circle cx="16" cy="16" r="12" fill="blue"/></svg>';
+  const custom = packaged.replace('blue', 'red');
+  await writeFile(join(path, '..', 'assets', 'icon.svg'), packaged);
+  await mkdir(join(path, '..', 'agents'));
+  await writeFile(
+    join(path, '..', 'agents', 'openai.yaml'),
+    'interface:\n  icon_large: ./assets/icon.svg\n',
+  );
+  const source = join(directory, 'custom.svg');
+  await writeFile(source, custom);
+  const inherited = await client.request('skill.iconInfo', { path });
+  expect(inherited?.custom).toBe(false);
+  const changed = await client.request('skill.iconSet', {
+    path,
+    source,
+    revision: original.entry.revision,
+    iconRevision: inherited!.revision,
+  });
+  expect(changed.raw).toBe(original.raw);
+  expect(changed.entry.icon?.custom).toBe(true);
+  await expect(
+    client.request('skill.iconSet', {
+      path,
+      source: null,
+      revision: original.entry.revision,
+      iconRevision: inherited!.revision,
+    }),
+  ).rejects.toThrow('图标已被');
+  const image = await client.request('skill.iconRead', { path });
+  expect(Buffer.from(image.dataUrl!.split(',')[1]!, 'base64').toString()).toBe(custom);
+  const imported = await client.request('skill.import', {
+    root: join(directory, 'imported'),
+    source: join(path, '..'),
+  });
+  expect((await client.request('skill.iconRead', { path: imported.entry.path })).dataUrl).toBe(
+    image.dataUrl,
+  );
+  const invalid = join(directory, 'invalid.svg');
+  await writeFile(invalid, '<not-an-image/>');
+  await expect(
+    client.request('skill.iconSet', {
+      path,
+      source: invalid,
+      revision: original.entry.revision,
+      iconRevision: changed.entry.icon!.revision,
+    }),
+  ).rejects.toThrow('SVG');
+  expect((await client.request('skill.iconRead', { path })).dataUrl).toBe(image.dataUrl);
+  await client.close();
+  const restarted = new RustCoreClient({ dataDir: join(directory, 'data'), mode: 'framework' });
+  clients.push(restarted);
+  expect((await restarted.request('skill.iconRead', { path })).dataUrl).toBe(image.dataUrl);
+  await restarted.request('skill.iconSet', {
+    path,
+    source: null,
+    revision: original.entry.revision,
+    iconRevision: changed.entry.icon!.revision,
+  });
+  expect(
+    Buffer.from(
+      (await restarted.request('skill.iconRead', { path })).dataUrl!.split(',')[1]!,
+      'base64',
+    ).toString(),
+  ).toBe(packaged);
+  expect(await readFile(path, 'utf8')).toBe(original.raw);
+  const flat = join(directory, 'flat.md');
+  await writeFile(flat, raw('flat'));
+  await restarted.request('skill.iconSet', {
+    path: flat,
+    source,
+    revision: (await restarted.request('skill.read', { path: flat })).entry.revision,
+    iconRevision: null,
+  });
+  const flatImport = await restarted.request('skill.import', {
+    source: flat,
+    root: join(directory, 'flat-import'),
+  });
+  expect((await restarted.request('skill.iconRead', { path: flatImport.entry.path })).dataUrl).toBe(
+    image.dataUrl,
+  );
+});

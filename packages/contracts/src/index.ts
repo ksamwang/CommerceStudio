@@ -1,6 +1,9 @@
 export type { CommerceProtocol } from './generated.js';
 export type {
   SkillFile,
+  SkillIcon,
+  SkillIconImage,
+  SetSkillIcon,
   SkillDocument,
   SkillResource,
   SkillPath,

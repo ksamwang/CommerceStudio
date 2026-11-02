@@ -11,31 +11,34 @@ export type SubmissionStatus = "accepted" | "processing" | "published" | "reject
  * Type-generation input only. Method names and payloads originate in Rust.
  */
 export interface CommerceProtocol {
-  "core.health": Method15;
-  "image.cacheCatalog": Method8;
-  "image.cancel": Method13;
-  "image.catalogCache": Method7;
-  "image.claim": Method13;
-  "image.create": Method11;
-  "image.get": Method13;
-  "image.list": Method12;
-  "image.preferences": Method9;
-  "image.select": Method10;
-  "image.settle": Method14;
-  "product.create": Method16;
-  "skill.import": Method6;
-  "skill.read": Method2;
-  "skill.remove": Method5;
-  "skill.scan": Method;
-  "skill.toggle": Method4;
-  "skill.write": Method3;
-  "task.advance": Method18;
-  "task.approve": Method20;
-  "task.create": Method17;
-  "task.get": Method18;
-  "task.list": Method19;
+  "core.health": Method18;
+  "image.cacheCatalog": Method11;
+  "image.cancel": Method16;
+  "image.catalogCache": Method10;
+  "image.claim": Method16;
+  "image.create": Method14;
+  "image.get": Method16;
+  "image.list": Method15;
+  "image.preferences": Method12;
+  "image.select": Method13;
+  "image.settle": Method17;
+  "product.create": Method19;
+  "skill.iconInfo": Method;
+  "skill.iconRead": Method2;
+  "skill.iconSet": Method3;
+  "skill.import": Method9;
+  "skill.read": Method5;
+  "skill.remove": Method8;
+  "skill.scan": Method4;
+  "skill.toggle": Method7;
+  "skill.write": Method6;
+  "task.advance": Method21;
+  "task.approve": Method23;
+  "task.create": Method20;
+  "task.get": Method21;
+  "task.list": Method22;
 }
-export interface Method15 {
+export interface Method18 {
   params: Empty;
   result: Health;
 }
@@ -46,7 +49,7 @@ export interface Health {
   mode: string;
   protocolVersion: number;
 }
-export interface Method8 {
+export interface Method11 {
   params: CacheImageCatalog;
   result: ImageCatalogCache;
 }
@@ -67,7 +70,7 @@ export interface ImageCatalogCache {
   catalog: CacheImageCatalog;
   checkedAt: number;
 }
-export interface Method13 {
+export interface Method16 {
   params: ImageJobKey;
   result: ImageJob;
 }
@@ -133,15 +136,15 @@ export interface ImageModel {
   protocol: ImageProtocol;
   provider: string;
 }
-export interface Method7 {
+export interface Method10 {
   params: Empty;
   result: ImageCatalogCache[];
 }
-export interface Method11 {
+export interface Method14 {
   params: CreateImageJob;
   result: ImageJob;
 }
-export interface Method12 {
+export interface Method15 {
   params: ImageSession;
   result: ImageJob[];
 }
@@ -150,7 +153,7 @@ export interface ImageSession {
   offset?: number | null;
   sessionId: string;
 }
-export interface Method9 {
+export interface Method12 {
   params: Empty;
   result: ImagePreferences;
 }
@@ -160,7 +163,7 @@ export interface ImagePreferences {
     [k: string]: ImageModel;
   };
 }
-export interface Method10 {
+export interface Method13 {
   params: SetImageModel;
   result: ImagePreferences;
 }
@@ -174,7 +177,7 @@ export interface SetImageModel {
    */
   sessionId?: string | null;
 }
-export interface Method14 {
+export interface Method17 {
   params: SettleImageJob;
   result: ImageJob;
 }
@@ -186,7 +189,7 @@ export interface SettleImageJob {
   sessionId: string;
   status: ImageJobStatus;
 }
-export interface Method16 {
+export interface Method19 {
   params: CreateProduct;
   result: Product;
 }
@@ -205,13 +208,36 @@ export interface Product {
   revision: number;
   sku: string;
 }
-export interface Method6 {
-  params: ImportSkill;
+export interface Method {
+  params: SkillPath;
+  result?: SkillIcon | null;
+}
+export interface SkillPath {
+  path: string;
+}
+export interface SkillIcon {
+  custom: boolean;
+  error?: string | null;
+  path: string;
+  revision: string;
+}
+export interface Method2 {
+  params: SkillPath;
+  result: SkillIconImage;
+}
+export interface SkillIconImage {
+  dataUrl?: string | null;
+  error?: string | null;
+}
+export interface Method3 {
+  params: SetSkillIcon;
   result: SkillDocument;
 }
-export interface ImportSkill {
-  root: string;
-  source: string;
+export interface SetSkillIcon {
+  iconRevision?: string | null;
+  path: string;
+  revision: string;
+  source?: string | null;
 }
 export interface SkillDocument {
   entry: SkillFile;
@@ -221,6 +247,7 @@ export interface SkillDocument {
 export interface SkillFile {
   description: string;
   error?: string | null;
+  icon?: SkillIcon | null;
   modelInvocable: boolean;
   name: string;
   path: string;
@@ -231,14 +258,19 @@ export interface SkillResource {
   bytes: number;
   path: string;
 }
-export interface Method2 {
+export interface Method9 {
+  params: ImportSkill;
+  result: SkillDocument;
+}
+export interface ImportSkill {
+  root: string;
+  source: string;
+}
+export interface Method5 {
   params: SkillPath;
   result: SkillDocument;
 }
-export interface SkillPath {
-  path: string;
-}
-export interface Method5 {
+export interface Method8 {
   params: ChangeSkill;
   result: Empty;
 }
@@ -247,18 +279,18 @@ export interface ChangeSkill {
   path: string;
   revision: string;
 }
-export interface Method {
+export interface Method4 {
   params: SkillRoots;
   result: SkillFile[];
 }
 export interface SkillRoots {
   roots: string[];
 }
-export interface Method4 {
+export interface Method7 {
   params: ChangeSkill;
   result: SkillDocument;
 }
-export interface Method3 {
+export interface Method6 {
   params: WriteSkill;
   result: SkillDocument;
 }
@@ -267,7 +299,7 @@ export interface WriteSkill {
   raw: string;
   revision?: string | null;
 }
-export interface Method18 {
+export interface Method21 {
   params: TaskId;
   result: ListingTask;
 }
@@ -312,7 +344,7 @@ export interface Submission {
   platform: string;
   status: SubmissionStatus;
 }
-export interface Method20 {
+export interface Method23 {
   params: ApproveTask;
   result: ListingTask;
 }
@@ -320,7 +352,7 @@ export interface ApproveTask {
   expectedDraftHash: string;
   taskId: string;
 }
-export interface Method17 {
+export interface Method20 {
   params: CreateTask;
   result: ListingTask;
 }
@@ -328,7 +360,7 @@ export interface CreateTask {
   productId: string;
   storeId: string;
 }
-export interface Method19 {
+export interface Method22 {
   params: Empty;
   result: ListingTask[];
 }
