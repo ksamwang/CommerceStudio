@@ -8,6 +8,7 @@ import { writeFile, mkdir } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { screenshotNoiseExpression } from './browser-screenshot-noise.mjs';
 import { checkBrowserMedia } from './browser-media-smoke.mjs';
+import { checkBrowserForms } from './browser-form-smoke.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const require = createRequire(import.meta.url),
@@ -382,7 +383,11 @@ void import('../../apps/desktop/dist/main.js')
       );
       assert((await raw('browser_tabs')).isError);
       await tool('browser_use', { connectionId: reconnected.connectionId });
-      const restored = (await tool('browser_tabs')).tabs.find((tab) => tab.url === base + '/');
+      let restored;
+      await wait(async () => {
+        restored = (await tool('browser_tabs')).tabs.find((tab) => tab.url === base + '/');
+        return Boolean(restored);
+      }, 'Restored tab navigation committed');
       await tool('browser_focus', { tabId: restored.tabId });
       await tool('browser_read', { tabId: restored.tabId });
       assert.equal(
@@ -390,6 +395,7 @@ void import('../../apps/desktop/dist/main.js')
         1,
         'Server observes exactly one side effect across disconnect and reconnect',
       );
+      const formChecks = await checkBrowserForms(request, sessionId);
       await tool('browser_use', { connectionId: 'embedded' });
       assert.equal((await tool('browser_connections')).selected.connectionId, 'embedded');
       console.log(
@@ -403,6 +409,7 @@ void import('../../apps/desktop/dist/main.js')
             sharedPageAutomation: true,
             screenshotAttachment: true,
             ...mediaChecks,
+            ...formChecks,
             largeScreenshotStreamContinuity: true,
             rawCdpAndJavaScript: true,
             networkAndCookies: true,

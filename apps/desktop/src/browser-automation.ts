@@ -70,7 +70,7 @@ function inspectElement(this: Element): ElementInfo | null {
       !['button', 'submit', 'reset', 'checkbox', 'radio', 'file', 'hidden', 'image'].includes(
         type,
       )) ||
-    el.isContentEditable;
+    (el.isContentEditable && !el.parentElement?.isContentEditable);
   const value = secret
     ? '[redacted]'
     : el.isContentEditable
@@ -231,8 +231,11 @@ export class BrowserAutomation {
           .finally(() => this.attaching.delete(task));
         this.attaching.add(task);
       }
-      if (method === 'Target.detachedFromTarget') this.sessions.delete(String(params.sessionId));
-      if (method === 'Page.frameNavigated' && session) invalidate();
+      if (method === 'Target.detachedFromTarget') {
+        this.sessions.delete(String(params.sessionId));
+        invalidate();
+      }
+      if (['Page.frameNavigated', 'Page.frameDetached'].includes(method)) invalidate();
     });
   }
 
@@ -362,12 +365,8 @@ export class BrowserAutomation {
     }
   }
 
-  private async snapshot(signal: AbortSignal, offset = 0, limit = 200) {
-    this.check(signal);
-    await this.initialize();
-    await Promise.all([...this.attaching]);
-    const epoch = this.epoch;
-    const next = new Map<string, Reference>();
+  private async frameInventory() {
+    while (this.attaching.size) await Promise.all([...this.attaching]);
     const frames = new Map<string, { frame: Frame; session: string }>();
     const warnings: string[] = [];
     // Child targets are authoritative for their frames, including cross-origin iframes.
@@ -375,7 +374,15 @@ export class BrowserAutomation {
       try {
         const tree = (await this.send('Page.getFrameTree', {}, session)).frameTree as FrameTree;
         const visit = (node: FrameTree) => {
-          frames.set(node.frame.id, { frame: node.frame, session });
+          const parentId = node.frame.parentId ?? frames.get(node.frame.id)?.frame.parentId;
+          frames.set(node.frame.id, {
+            frame: {
+              id: node.frame.id,
+              url: node.frame.url,
+              ...(parentId ? { parentId } : {}),
+            },
+            session,
+          });
           node.childFrames?.forEach(visit);
         };
         visit(tree);
@@ -383,11 +390,90 @@ export class BrowserAutomation {
         warnings.push('有一个 frame 已关闭或暂不可读取。');
       }
     }
+    return { frames, warnings };
+  }
+
+  // Resolve in the document's own world, including OOPIFs and open shadow roots.
+  // Never reuse execution context IDs across navigation.
+  private async documentNodes(frame: Frame, session: string, depth: number, selector?: string) {
+    const { executionContextId } = await this.send(
+      'Page.createIsolatedWorld',
+      { frameId: frame.id, worldName: 'CommerceStudio automation' },
+      session,
+    );
+    const { result } = await this.send(
+      'Runtime.evaluate',
+      {
+        expression: 'document',
+        contextId: executionContextId,
+        objectGroup: 'commerce-browser',
+      },
+      session,
+    );
+    if (!result?.objectId) throw new Error('Frame document unavailable');
+    let objects = [result.objectId as string];
+    if (selector) {
+      const response = await this.send(
+        'Runtime.callFunctionOn',
+        {
+          objectId: result.objectId,
+          functionDeclaration: function (this: Document, selector: string) {
+            const found: Element[] = [];
+            const visit = (root: Document | ShadowRoot) => {
+              found.push(...root.querySelectorAll(selector));
+              for (const el of root.querySelectorAll('*')) if (el.shadowRoot) visit(el.shadowRoot);
+            };
+            visit(this);
+            if (found.length > 1000) throw new Error('Selector matches too many roots');
+            return found;
+          }.toString(),
+          arguments: [{ value: selector }],
+          objectGroup: 'commerce-browser',
+        },
+        session,
+      );
+      if (response.exceptionDetails || !response.result?.objectId)
+        throw new Error(
+          'DOM selector 无效、匹配超过1000个根节点或 frame 已变化，请缩小范围后重读。',
+        );
+      const properties = await this.send(
+        'Runtime.getProperties',
+        {
+          objectId: response.result.objectId,
+          ownProperties: true,
+        },
+        session,
+      );
+      objects = properties.result
+        .filter((p: any) => /^\d+$/.test(p.name) && p.value?.objectId)
+        .map((p: any) => p.value.objectId);
+    }
+    const nodes = [];
+    for (const objectId of objects) {
+      const { node } = await this.send(
+        'DOM.describeNode',
+        { objectId, depth, pierce: true },
+        session,
+      );
+      nodes.push(node);
+    }
+    return nodes;
+  }
+
+  private async snapshot(signal: AbortSignal, offset = 0, limit = 200, frameId?: string) {
+    this.check(signal);
+    await this.initialize();
+    const epoch = this.epoch;
+    const next = new Map<string, Reference>();
+    const { frames, warnings } = await this.frameInventory();
+    if (frameId && !frames.has(frameId)) throw new Error('Frame 已失效，请重新读取页面。');
     const rows: object[] = [];
     let truncated = false;
     let total = 0;
     let budget = 0;
     for (const { frame, session } of frames.values()) {
+      if (frameId && frame.id !== frameId) continue;
+      const seen = new Set<number>();
       this.check(signal);
       if (!['about:blank', 'about:srcdoc'].includes(frame.url) && !this.allowed(frame.url))
         continue;
@@ -404,6 +490,7 @@ export class BrowserAutomation {
           if (['InlineTextBox', 'RootWebArea', 'generic', 'none'].includes(role)) continue;
           const name = (node.name?.value || '').slice(0, 1500);
           if (!name && !node.backendDOMNodeId) continue;
+          if (node.backendDOMNodeId) seen.add(node.backendDOMNodeId);
           const index = total++;
           if (index < offset) continue;
           if (rows.length >= limit || budget > 95000) {
@@ -432,6 +519,8 @@ export class BrowserAutomation {
                   type: info.type,
                   value: info.value,
                   disabled: info.disabled,
+                  visible: info.visible,
+                  editable: info.editable,
                   checked: info.checked,
                   selected: info.selected,
                 });
@@ -443,6 +532,55 @@ export class BrowserAutomation {
           rows.push(row);
           budget += JSON.stringify(row).length;
         }
+        // AX omits hidden upload controls and generic contenteditable hosts.
+        // Surface these as actionable references without forcing raw CDP discovery.
+        const controls = await this.documentNodes(
+          frame,
+          session,
+          0,
+          'input[type="file"], [contenteditable]:not([contenteditable="false"])',
+        );
+        for (const node of controls) {
+          if (seen.has(node.backendNodeId)) continue;
+          this.check(signal);
+          const index = total++;
+          if (index < offset) continue;
+          if (rows.length >= limit || budget > 95000) {
+            truncated = true;
+            continue;
+          }
+          const candidate: Reference = {
+            backend: node.backendNodeId,
+            frame: frame.id,
+            session,
+            signature: '',
+            epoch,
+          };
+          const objectId = await this.object(candidate);
+          const info = await this.call<ElementInfo | null>(objectId, session, inspectElement);
+          if (!info) continue;
+          const attrs: Record<string, string> = {};
+          for (let i = 0; i < (node.attributes?.length ?? 0); i += 2)
+            attrs[node.attributes[i]] = node.attributes[i + 1];
+          const ref = randomUUID();
+          candidate.signature = info.signature;
+          next.set(ref, candidate);
+          const row = {
+            frame: frame.id,
+            ref,
+            role: info.type === 'file' ? 'file-upload' : 'textbox',
+            name: attrs['aria-label'] || attrs['data-placeholder'] || attrs.title || '',
+            tag: info.tag,
+            type: info.type,
+            value: info.value,
+            visible: info.visible,
+            editable: info.editable,
+            disabled: info.disabled,
+            attributes: attrs,
+          };
+          rows.push(row);
+          budget += JSON.stringify(row).length;
+        }
       } catch {
         warnings.push(`Frame ${frame.id} 在读取期间变化，请重读。`);
       }
@@ -450,16 +588,11 @@ export class BrowserAutomation {
     this.check(signal);
     if (epoch !== this.epoch) throw new Error('读取期间发生导航，请重新读取页面。');
     this.refs = next;
-    for (const session of ['', ...this.sessions])
-      await this.send(
-        'Runtime.releaseObjectGroup',
-        { objectGroup: 'commerce-browser' },
-        session,
-      ).catch(() => {});
     const viewport = await this.send('Page.getLayoutMetrics');
     return {
       url: this.guest.getURL(),
       title: this.guest.getTitle(),
+      frames: [...frames.values()].map(({ frame }) => frame),
       elements: rows,
       total,
       offset,
@@ -573,7 +706,7 @@ export class BrowserAutomation {
       type: 'keyDown',
       ...args,
       text:
-        !modifiers && key === 'Enter'
+        !(modifiers & 7) && key === 'Enter'
           ? '\r'
           : !modifiers && key === 'Space'
             ? ' '
@@ -678,19 +811,31 @@ export class BrowserAutomation {
           }
         } else if (task.action === 'dom') {
           if (task.op === 'tree') {
-            const { root } = await this.send('DOM.getDocument', {
-              depth: task.depth,
-              pierce: true,
-            });
-            const frame = (await this.send('Page.getFrameTree')).frameTree.frame.id;
-            const nodes: { node: any; parent: number | null }[] = [];
-            const visit = (node: any, parent: number | null) => {
-              const index = nodes.length;
-              nodes.push({ node, parent });
-              for (const child of [...(node.children ?? []), ...(node.shadowRoots ?? [])])
-                visit(child, index);
-            };
-            visit(root, null);
+            const epoch = this.epoch;
+            const { frames, warnings } = await this.frameInventory();
+            if (task.frameId && !frames.has(task.frameId))
+              throw new Error('Frame 已失效，请重新读取页面。');
+            const nodes: { node: any; parent: number | null; frame: string; session: string }[] =
+              [];
+            for (const { frame, session } of frames.values()) {
+              if (task.frameId && task.frameId !== frame.id) continue;
+              if (!['about:blank', 'about:srcdoc'].includes(frame.url) && !this.allowed(frame.url))
+                continue;
+              const visit = (node: any, parent: number | null) => {
+                const index = nodes.length;
+                nodes.push({ node, parent, frame: frame.id, session });
+                for (const child of [...(node.children ?? []), ...(node.shadowRoots ?? [])])
+                  visit(child, index);
+              };
+              for (const root of await this.documentNodes(
+                frame,
+                session,
+                task.depth,
+                task.selector,
+              ))
+                visit(root, null);
+              check();
+            }
             const refs = new Map<string, Reference>();
             const items = [];
             for (
@@ -698,11 +843,12 @@ export class BrowserAutomation {
               index < Math.min(nodes.length, task.offset + task.limit);
               index++
             ) {
-              const { node, parent } = nodes[index]!;
+              const { node, parent, frame, session } = nodes[index]!;
               const attributes = [...(node.attributes ?? [])] as string[];
               const row: Record<string, unknown> = {
                 index,
                 parent,
+                frame,
                 name: node.nodeName,
                 text: String(node.nodeValue ?? '').slice(0, 1000),
                 attributes,
@@ -712,12 +858,16 @@ export class BrowserAutomation {
                   const candidate: Reference = {
                     backend: node.backendNodeId,
                     frame,
-                    session: '',
+                    session,
                     signature: '',
-                    epoch: this.epoch,
+                    epoch,
                   };
                   const objectId = await this.object(candidate);
-                  const info = await this.call<ElementInfo | null>(objectId, '', inspectElement);
+                  const info = await this.call<ElementInfo | null>(
+                    objectId,
+                    session,
+                    inspectElement,
+                  );
                   if (info) {
                     const ref = randomUUID();
                     candidate.signature = info.signature;
@@ -736,10 +886,13 @@ export class BrowserAutomation {
               check();
               items.push(row);
             }
+            if (epoch !== this.epoch) throw new Error('读取期间发生导航，请重新读取页面。');
             this.refs = refs;
             return {
               data: {
                 items,
+                frames: [...frames.values()].map(({ frame }) => frame),
+                warnings,
                 total: nodes.length,
                 offset: task.offset,
                 nextOffset:
@@ -856,7 +1009,7 @@ export class BrowserAutomation {
         return { data };
       }
       if (action.action === 'read')
-        return { data: await this.snapshot(signal, action.offset, action.limit) };
+        return { data: await this.snapshot(signal, action.offset, action.limit, action.frameId) };
       if (action.action === 'screenshot') {
         const image = await this.guest.capturePage(undefined, {
           stayHidden: false,
@@ -1055,7 +1208,9 @@ export class BrowserAutomation {
         await this.focusInput(signal);
         await this.send('DOM.focus', { backendNodeId: target.ref.backend }, target.ref.session);
         if (action.action === 'fill') {
-          if (!target.info.editable) throw new Error('该元素不是可编辑输入框。');
+          if (!target.info.editable) throw new Error('该元素不是可编辑输入框或真实编辑器宿主。');
+          this.epoch++;
+          this.refs.clear();
           const nativeValueTypes = [
             'date',
             'datetime-local',
@@ -1082,6 +1237,8 @@ export class BrowserAutomation {
           } else {
             await this.call(target.objectId, target.ref.session, function (this: HTMLElement) {
               this.focus();
+              const root = this.getRootNode() as Document | ShadowRoot;
+              if (root.activeElement !== this) throw new Error('Editor did not receive focus');
               if (this instanceof HTMLInputElement || this instanceof HTMLTextAreaElement)
                 this.select();
               else {
@@ -1093,24 +1250,57 @@ export class BrowserAutomation {
               }
             });
             this.check(signal);
-            if (action.text) await this.send('Input.insertText', { text: action.text });
-            else await this.key('Backspace', signal);
+            if (action.text) {
+              if (target.info.tag !== 'input' && target.info.tag !== 'textarea') {
+                // Preserve explicit newlines without Chromium cloning <p> wrappers
+                // into double-spaced paragraphs in rich editors.
+                const lines = action.text.replace(/\r\n?/g, '\n').split('\n');
+                for (let i = 0; i < lines.length; i++) {
+                  this.check(signal);
+                  if (i) await this.key('Shift+Enter', signal);
+                  if (lines[i]) await this.send('Input.insertText', { text: lines[i] });
+                }
+              } else await this.send('Input.insertText', { text: action.text });
+            } else await this.key('Backspace', signal);
           }
           await this.settle(signal);
+          if (action.commit) {
+            await this.call(target.objectId, target.ref.session, function (this: HTMLElement) {
+              this.blur();
+            });
+            await this.settle(signal);
+          }
+          this.check(signal);
           verified = await this.call(
             target.objectId,
             target.ref.session,
-            function (this: HTMLElement, text: string) {
-              const value =
-                this instanceof HTMLInputElement || this instanceof HTMLTextAreaElement
-                  ? this.value
+            function (this: HTMLElement, text: string, committed: boolean) {
+              const control =
+                this instanceof HTMLInputElement || this instanceof HTMLTextAreaElement;
+              const value = control
+                ? this.value
+                : text === '' && this.textContent === ''
+                  ? ''
                   : this.innerText;
-              return { matches: value === text };
+              const normalize = (value: string) => value.replace(/\r\n?/g, '\n');
+              const root = this.getRootNode() as Document | ShadowRoot;
+              const valid =
+                (!control || this.validity.valid) && this.getAttribute('aria-invalid') !== 'true';
+              return {
+                matches: this.isConnected && normalize(value) === normalize(text),
+                committed: committed && root.activeElement !== this,
+                valid,
+                validationMessage: control ? this.validationMessage : '',
+                submissionConfirmed: false,
+              };
             },
-            [action.text],
+            [action.text, action.commit],
           );
-          if (!(verified as { matches: boolean }).matches)
-            throw new Error('输入框未接受预期值，请重新读取页面。');
+          const result = verified as { matches: boolean; committed: boolean; valid: boolean };
+          if (!result.matches || (action.commit && !result.committed) || !result.valid)
+            throw new Error(
+              '输入或失焦校验未通过，页面可能回退或拒绝了预期值；请重新读取真实编辑器和校验提示，不得直接提交或自动重试。',
+            );
         } else if (action.action === 'select') {
           verified = await this.call(
             target.objectId,
@@ -1163,6 +1353,18 @@ export class BrowserAutomation {
       const state = await this.snapshot(signal);
       return { data: { action: action.action, verified: verified ?? null, ...state } };
     } finally {
+      // Runtime commands can block behind a modal dialog or a paused debugger.
+      // Keep those tool responses available so the Agent can handle/resume them.
+      if (
+        !this.devtools.pendingDialog &&
+        !['evaluate', 'cdp', 'debugger', 'dialog'].includes(action.action)
+      )
+        for (const session of ['', ...this.sessions])
+          await this.send(
+            'Runtime.releaseObjectGroup',
+            { objectGroup: 'commerce-browser' },
+            session,
+          ).catch(() => {});
       this.busy = false;
     }
   }

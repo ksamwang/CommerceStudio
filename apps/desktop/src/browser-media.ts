@@ -70,5 +70,18 @@ export function setBrowserImages(this: HTMLInputElement, files: BrowserMediaFile
   }));
   this.dispatchEvent(new Event('input', { bubbles: true }));
   this.dispatchEvent(new Event('change', { bubbles: true }));
-  return { uploaded: true, files: accepted, submissionConfirmed: false };
+  const retained = [...(this.files ?? [])];
+  return {
+    uploaded: true,
+    files: accepted,
+    inputEventsDispatched: true,
+    inputFilesRetained:
+      this.isConnected &&
+      retained.length === accepted.length &&
+      retained.every(
+        (file, index) =>
+          file.name === accepted[index]!.name && file.size === accepted[index]!.bytes,
+      ),
+    submissionConfirmed: false,
+  };
 }

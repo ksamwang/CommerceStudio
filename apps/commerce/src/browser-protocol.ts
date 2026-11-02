@@ -58,6 +58,7 @@ export const browserActionSchema = z.discriminatedUnion('action', [
     .object({
       action: z.literal('read'),
       ...tab,
+      frameId: identity.optional(),
       offset: z.number().int().min(0).max(100000).default(0),
       limit: z.number().int().min(1).max(450).default(200),
     })
@@ -82,7 +83,14 @@ export const browserActionSchema = z.discriminatedUnion('action', [
     })
     .strict(),
   z.object({ action: z.literal('hover'), ...target }).strict(),
-  z.object({ action: z.literal('fill'), ...target, text: z.string().max(20000) }).strict(),
+  z
+    .object({
+      action: z.literal('fill'),
+      ...target,
+      text: z.string().max(20000),
+      commit: z.boolean().default(true),
+    })
+    .strict(),
   z
     .object({
       action: z.literal('select'),

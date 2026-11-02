@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../', import.meta.url));
 if (process.argv.includes('--skills')) process.env.COMMERCE_SMOKE_FOCUS = 'skills';
 if (process.argv.includes('--browser-media')) process.env.COMMERCE_SMOKE_FOCUS = 'browser-media';
+if (process.argv.includes('--browser-forms')) process.env.COMMERCE_SMOKE_FOCUS = 'browser-forms';
 const require = createRequire(new URL('../apps/desktop/package.json', import.meta.url));
 const temporary = await mkdtemp(join(tmpdir(), 'commerce-desktop-smoke-'));
 const directory = join(temporary, 'files');

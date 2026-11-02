@@ -25,6 +25,14 @@ CommerceStudio 的浏览器工具操作会话右侧真实可见的 Chromium 标�
 
 两项能力复用内置与扩展的同一自动化、会话身份、焦点、人工接管及引用失效机制。不能从附件文本中伪造归属，取消或结果不明确时不重放上传／发布。
 
+## iframe 表单与输入验收
+
+`browser_read` 返回当前文档的 `frames`（id、parentId、url）以及各控件所属的 frame。传 `frameId` 可只读取对应文档；跨域、多层 iframe 使用各自的调试会话，不要求 Agent 创建或记住 executionContextId。读取也补充 AX 树遗漏的隐藏 file input、通用 contenteditable 编辑器，含开放 Shadow DOM 内的控件。
+
+`browser_dom(op:"tree", frameId?, selector?)` 默认遍历当前标签所有文档；可用观察到的 frameId 和 CSS selector 直接定位深层控件，例如 `input[type=file]` 或当前页面确认的编辑器容器。selector 在各文档及开放 Shadow DOM 内查找；最多1000个匹配根，结果仍按 offset/limit 分页，子树深度为1–6。节点 ref 保留真实 frame 与调试会话身份，可直接交给 `browser_fill`、`browser_upload_attachment`。导航、frame 分离或人工操作后必须重新读取。
+
+`browser_fill` 在真实编辑器中聚焦、选择并使用 Chromium 输入；默认 `commit:true`，输入后失焦，再核对连接状态、保留值以及原生 validity / aria-invalid。失焦回退、长度截断或校验失败明确报错，不自动重填。`commit:false` 可保留焦点继续编辑，返回 `committed:false`。`verified` 只证明当前控件的观察结果，`submissionConfirmed:false` 不代表平台已经保存或可以发布；预览、字数计数和辅助 textarea 也不能代替真实编辑器及平台校验。
+
 ## 工具契约
 
 ### 用户浏览器执行端
@@ -48,11 +56,11 @@ Windows 默认安装目录为 `%USERPROFILE%\.commercestudio\browser-native`。�
 | `browser_open(url)`                                             | 新建标签、展开右栏，等待真实加载完成                                                         |
 | `browser_tabs()`                                                | 返回当前会话的标签 ID、URL、标题、选中和接管状态                                             |
 | `browser_focus(tabId)` / `browser_close(tabId)`                 | 切换或关闭指定标签                                                                           |
-| `browser_read(tabId?, offset?, limit?)`                         | 读取文本、控件及新引用；默认 200 条，单页最多 450 条；`nextOffset` 用于继续读取              |
+| `browser_read(tabId?, offset?, limit?, frameId?)`               | 读取文本、控件及新引用；默认 200 条，单页最多 450 条；`nextOffset` 用于继续读取              |
 | `browser_navigate(tabId, url)`                                  | 在选中标签导航并等待加载                                                                     |
 | `browser_history(tabId, direction)`                             | 后退、前进或刷新                                                                             |
 | `browser_click(tabId, ref, button?, count?)`                    | 左/右键、单/双击，返回操作后页面                                                             |
-| `browser_fill(tabId, ref, text)`                                | 替换 input、textarea、contenteditable 内容并核对实际值；原生日期等控件使用固定 setter 与事件 |
+| `browser_fill(tabId, ref, text, commit?)`                       | 替换 input、textarea、contenteditable 内容并核对实际值；原生日期等控件使用固定 setter 与事件 |
 | `browser_select(tabId, ref, values)`                            | 按 option value 选择原生下拉框选项并核对结果；自定义下拉菜单使用点击                         |
 | `browser_press(tabId, ref, key)`                                | 聚焦元素并发送 Enter、Tab、Escape、方向键、编辑键或 Control+A 等组合                         |
 | `browser_scroll(tabId, y, x?, ref?)`                            | 滚动页面或指定滚动容器，返回当前位置及页面                                                   |
