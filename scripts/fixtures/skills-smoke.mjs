@@ -96,11 +96,23 @@ export async function checkSkills(
   const catalog = await request('skill-catalog');
   const created = catalog.items.find((item) => item.name === 'smoke-managed');
   assert(created.effective && created.editable);
+  await click('← 返回技能列表');
+  await waitFor(
+    'Boolean(document.querySelector(".commerce-skills-grid .commerce-skill-row"))',
+    'Skill cards',
+  );
   await screenshot('-skills');
   nativeTheme.themeSource = 'dark';
   await delay(120);
   await screenshot('-skills-dark');
   nativeTheme.themeSource = 'light';
+  await evaluate(
+    `[...document.querySelectorAll('.commerce-skill-row')].find(row=>row.textContent.includes('smoke-managed')).click()`,
+  );
+  await waitFor(
+    'document.querySelector(".commerce-skill-detail h2")?.textContent === "smoke-managed"',
+    'Open skill card',
+  );
   await click('编辑技能');
   await fill(
     '技能文件内容',
@@ -220,6 +232,7 @@ export async function checkSkills(
     `[...document.querySelectorAll('nav button')].find(b=>b.textContent.trim()==='技能').click()`,
   );
   await waitFor('Boolean(document.querySelector(".commerce-skills"))', 'Skills reopened');
+  await click('← 返回技能列表');
   await waitFor(
     '[...document.querySelectorAll(".commerce-skill-row")].some(row=>row.textContent.includes("smoke-imported"))',
     'Skills catalog after navigation',
@@ -235,7 +248,7 @@ export async function checkSkills(
   await waitFor('Boolean(document.querySelector("[role=dialog]"))', 'Uninstall dialog');
   await click('卸载技能');
   await waitFor(
-    '![...document.querySelectorAll(".commerce-skill-row")].some(row=>row.textContent.includes("smoke-imported"))',
+    'Boolean(document.querySelector(".commerce-skills-grid")) && ![...document.querySelectorAll(".commerce-skill-row")].some(row=>row.textContent.includes("smoke-imported"))',
     'Skill uninstalled',
   );
   await goConversation();

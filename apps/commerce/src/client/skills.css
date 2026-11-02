@@ -56,54 +56,70 @@
   max-width: 240px;
 }
 .commerce-skills-body {
-  display: grid;
-  grid-template-columns: minmax(260px, 35%) 1fr;
+  overflow: auto;
   min-height: 0;
   flex: 1;
   border-top: 1px solid var(--dsw-alias-border-l1);
 }
 .commerce-skills-list {
-  overflow: auto;
-  padding: 14px 14px 24px 22px;
-  border-right: 1px solid var(--dsw-alias-border-l1);
+  box-sizing: border-box;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 24px 32px 32px;
 }
 .commerce-skills-count {
-  padding: 4px 12px 12px;
+  margin-bottom: 16px;
   color: var(--dsw-alias-label-tertiary);
   font-size: 12px;
 }
+.commerce-skills-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
+  gap: 16px;
+}
 .commerce-skill-row {
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 12px;
   width: 100%;
   text-align: left;
   font: inherit;
   color: inherit;
-  border: 0;
+  min-width: 0;
+  border: 1px solid var(--dsw-alias-border-l1);
   border-radius: 12px;
-  padding: 16px 12px;
-  background: transparent;
+  padding: 20px;
+  background: var(--dsw-alias-bg-layer-1);
   cursor: pointer;
-  margin-bottom: 4px;
+  transition:
+    border-color 140ms ease,
+    background 140ms ease;
 }
 .commerce-skill-row:hover {
-  background: var(--dsw-alias-bg-layer-1);
+  border-color: var(--dsw-alias-border-l4);
+  background: var(--dsw-alias-interactive-bg-hover);
 }
-.commerce-skill-row.is-selected {
-  background: var(--dsw-alias-bg-layer-2, var(--dsw-alias-bg-layer-1));
-}
-.commerce-skill-row-title {
+.commerce-skill-card-heading {
   display: flex;
   align-items: center;
   gap: 8px;
   width: 100%;
 }
-.commerce-skill-row-title svg {
-  flex-shrink: 0;
+.commerce-skill-card-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: var(--dsw-alias-bg-layer-2);
 }
-.commerce-skill-row-title strong {
-  font-size: 14px;
+.commerce-skill-row-title {
+  display: block;
+  max-width: 100%;
+  font-size: 15px;
   font-weight: 500;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -116,6 +132,8 @@
   color: var(--dsw-alias-label-secondary);
 }
 .commerce-skill-row-description {
+  min-height: 42px;
+  line-height: 21px;
   color: var(--dsw-alias-label-secondary);
   font-size: 13px;
   display: -webkit-box;
@@ -124,13 +142,24 @@
   overflow: hidden;
 }
 .commerce-skill-row-source {
-  font-size: 11px;
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  margin-top: auto;
+  font-size: 12px;
   color: var(--dsw-alias-label-tertiary);
 }
 .commerce-skill-detail {
-  overflow: auto;
+  box-sizing: border-box;
+  max-width: 1000px;
+  margin: 0 auto;
   padding: 28px 30px;
   min-width: 0;
+}
+.commerce-skill-back {
+  margin-bottom: 24px;
 }
 .commerce-skill-detail-heading {
   display: flex;
@@ -350,11 +379,8 @@
     padding: 0 20px 18px;
     gap: 8px;
   }
-  .commerce-skills-body {
-    grid-template-columns: minmax(220px, 38%) minmax(0, 1fr);
-  }
   .commerce-skills-list {
-    padding: 12px 8px;
+    padding: 20px;
   }
   .commerce-skill-detail {
     padding: 22px 20px;

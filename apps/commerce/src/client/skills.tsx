@@ -48,7 +48,7 @@ const unwrap = <T,>(result: RemoteResult<T>): T => {
 };
 interface SkillActions {
   drafts: Map<string, { raw: string; revision: string }>;
-  selection: { workspaceId: string | null; id: string | null };
+  selection: { workspaceId: string | null; id: string | null; detailOpen: boolean };
   catalog(view: SkillView): Promise<SkillCatalog>;
   detail(view: SkillView & { id: string }): Promise<SkillDetail>;
   mutate(request: SkillMutation): Promise<{ id: string | null }>;
@@ -76,6 +76,7 @@ function SkillsPage({ actions }: { actions: SkillActions }) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
   const [selected, setSelected] = useState<string | null>(actions.selection.id);
+  const [detailOpen, setDetailOpen] = useState(actions.selection.detailOpen);
   const [detail, setDetail] = useState<SkillDetail | null>(null);
   const [raw, setRaw] = useState('');
   const [tab, setTab] = useState('description');
@@ -141,10 +142,11 @@ function SkillsPage({ actions }: { actions: SkillActions }) {
   useEffect(() => {
     actions.selection.workspaceId = workspaceId;
     actions.selection.id = selected;
+    actions.selection.detailOpen = detailOpen;
     if (!detail) return;
     if (dirty) actions.drafts.set(detail.item.id, { raw, revision: detail.item.revision });
     else if (!editing) actions.drafts.delete(detail.item.id);
-  }, [actions, workspaceId, selected, detail, dirty, editing, raw]);
+  }, [actions, workspaceId, selected, detailOpen, detail, dirty, editing, raw]);
   useEffect(() => {
     const focus = () => {
       if (!dirtyRef.current) void refresh().catch((error) => setError(String(error)));
@@ -164,7 +166,7 @@ function SkillsPage({ actions }: { actions: SkillActions }) {
     [actions, refresh],
   );
   useEffect(() => {
-    if (!selected) {
+    if (!selected || !detailOpen) {
       setDetail(null);
       return;
     }
@@ -198,7 +200,7 @@ function SkillsPage({ actions }: { actions: SkillActions }) {
     return () => {
       version.current++;
     };
-  }, [actions, selected, workspaceId, selectedRevision]);
+  }, [actions, selected, workspaceId, selectedRevision, detailOpen]);
   const navigate = (action: () => void) => {
     if (dirty) setDiscard(() => action);
     else action();
@@ -221,6 +223,7 @@ function SkillsPage({ actions }: { actions: SkillActions }) {
     setRaw(value.raw);
     setEditing(false);
     setSelected(id);
+    setDetailOpen(true);
   };
   const mutate = async (request: SkillMutation) => {
     const result = await actions.mutate(request);
@@ -231,6 +234,9 @@ function SkillsPage({ actions }: { actions: SkillActions }) {
     if (result.id) {
       setSelected(result.id);
       await loadDetail(result.id);
+    } else {
+      setDetailOpen(false);
+      setDetail(null);
     }
     setDialog(null);
     setNotice(
@@ -293,52 +299,54 @@ function SkillsPage({ actions }: { actions: SkillActions }) {
           </Button>
         </div>
       </header>
-      <div className="commerce-skills-controls">
-        <Input
-          aria-label="搜索技能"
-          placeholder="搜索技能名称或说明"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          icon={<IconSearchOutlineRegular size={16} />}
-        />
-        <select
-          aria-label="技能适用范围"
-          disabled={busy || loading}
-          value={workspaceId ?? ''}
-          onChange={(e) => {
-            const id = e.target.value || null;
-            navigate(() => {
-              setEditing(false);
-              dirtyRef.current = false;
-              setWorkspaceId(id);
-            });
-          }}
-        >
-          <option value="">应用技能</option>
-          {catalog.workspaces.map((workspace) => (
-            <option key={workspace.id} value={workspace.id}>
-              {workspace.title}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="技能状态筛选"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-        >
-          <option value="all">全部状态</option>
-          <option value="enabled">已启用</option>
-          <option value="disabled">已停用</option>
-          <option value="errors">格式错误</option>
-        </select>
-        <Button
-          aria-label="刷新技能"
-          variant="toolbar"
-          disabled={busy || loading}
-          icon={<IconRefreshOutlineRegular size={16} />}
-          onClick={() => void run(refresh)}
-        />
-      </div>
+      {!detailOpen && (
+        <div className="commerce-skills-controls">
+          <Input
+            aria-label="搜索技能"
+            placeholder="搜索技能名称或说明"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            icon={<IconSearchOutlineRegular size={16} />}
+          />
+          <select
+            aria-label="技能适用范围"
+            disabled={busy || loading}
+            value={workspaceId ?? ''}
+            onChange={(e) => {
+              const id = e.target.value || null;
+              navigate(() => {
+                setEditing(false);
+                dirtyRef.current = false;
+                setWorkspaceId(id);
+              });
+            }}
+          >
+            <option value="">应用技能</option>
+            {catalog.workspaces.map((workspace) => (
+              <option key={workspace.id} value={workspace.id}>
+                {workspace.title}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="技能状态筛选"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          >
+            <option value="all">全部状态</option>
+            <option value="enabled">已启用</option>
+            <option value="disabled">已停用</option>
+            <option value="errors">格式错误</option>
+          </select>
+          <Button
+            aria-label="刷新技能"
+            variant="toolbar"
+            disabled={busy || loading}
+            icon={<IconRefreshOutlineRegular size={16} />}
+            onClick={() => void run(refresh)}
+          />
+        </div>
+      )}
       {error && !dialog && (
         <div className="commerce-skills-notice commerce-skills-error" role="alert">
           {error}
@@ -353,254 +361,297 @@ function SkillsPage({ actions }: { actions: SkillActions }) {
         <div className="commerce-skills-notice">部分技能来源尚未完成读取，请稍后刷新。</div>
       )}
       <div className="commerce-skills-body">
-        <section className="commerce-skills-list" aria-label="技能列表">
-          <div className="commerce-skills-count">
-            {loading ? '正在加载技能…' : `${items.length} 个技能`}
-          </div>
-          {items.map((item) => (
-            <button
-              type="button"
-              key={item.id}
-              className={`commerce-skill-row ${selected === item.id ? 'is-selected' : ''}`}
-              aria-pressed={selected === item.id}
-              onClick={() =>
-                navigate(() => {
-                  setEditing(false);
-                  dirtyRef.current = false;
-                  if (detail) actions.drafts.delete(detail.item.id);
-                  setSelected(item.id);
-                  setTab('description');
-                  setError('');
-                  setNotice('');
-                })
-              }
-            >
-              <span className="commerce-skill-row-title">
-                <IconSkillOutlineRegular size={18} />
-                <strong>{item.name}</strong>
-                <span className={`commerce-skill-state ${item.error ? 'is-error' : ''}`}>
-                  {status(item)}
-                </span>
-              </span>
-              <span className="commerce-skill-row-description">
-                {item.description || item.error}
-              </span>
-              <span className="commerce-skill-row-source">
-                {sourceLabel(item.source)}
-                {!item.editable ? ' · 由来源管理' : ''}
-              </span>
-            </button>
-          ))}
-          {!loading && !items.length && (
-            <div className="commerce-skills-empty">
-              <IconSkillOutlineRegular size={28} />
-              <h2>{query ? '没有匹配的技能' : '这里还没有技能'}</h2>
-              <p>
-                {query
-                  ? '试试其它名称或关键词。'
-                  : '新建技能或导入本地技能目录，让 Agent 复用你的工作方法。'}
-              </p>
+        {!detailOpen ? (
+          <section className="commerce-skills-list" aria-label="技能列表">
+            <div className="commerce-skills-count">
+              {loading ? '正在加载技能…' : `${items.length} 个技能`}
             </div>
-          )}
-        </section>
-        <section className="commerce-skill-detail" aria-label="技能详情">
-          {!detail ? (
-            <div className="commerce-skills-empty">
-              {selected ? (
-                error ? (
-                  <>
-                    <p>暂时无法读取技能。</p>
-                    <Button onClick={() => void run(() => loadDetail(selected))}>重新读取</Button>
-                  </>
-                ) : (
-                  '正在读取技能…'
-                )
-              ) : (
-                '选择技能查看说明与资源'
-              )}
-            </div>
-          ) : (
-            <>
-              <div className="commerce-skill-detail-heading">
-                <div>
-                  <h2>{detail.item.name}</h2>
-                  <p>{detail.item.description}</p>
-                </div>
-                {detail.item.editable && (
-                  <Switch
-                    label="启用技能"
-                    checked={detail.item.modelInvocable || detail.item.userInvocable}
-                    disabled={busy || dirty || Boolean(detail.item.error)}
-                    onChange={(enabled) =>
-                      void run(() =>
-                        mutate({
-                          action: 'toggle',
-                          workspaceId,
-                          id: detail.item.id,
-                          revision: detail.item.revision,
-                          enabled,
-                        }),
-                      )
-                    }
-                  />
-                )}
-              </div>
-              <div className="commerce-skill-metadata">
-                <span>{sourceLabel(detail.item.source)}</span>
-                <span>{status(detail.item)}</span>
-              </div>
-              {detail.item.path && (
-                <p className="commerce-skill-path" title={detail.item.path}>
-                  {detail.item.path}
-                </p>
-              )}
-              {detail.item.error && (
-                <p className="commerce-skills-error" role="alert">
-                  {detail.item.error}
-                </p>
-              )}
-              {!detail.item.effective && !detail.item.error && (
-                <p className="commerce-skills-muted">
-                  当前范围使用优先级更高的同名技能，此文件的修改不会替换生效项。
-                </p>
-              )}
-              {!detail.item.editable && (
-                <p className="commerce-skills-muted">
-                  此技能由内置组件或插件提供，请通过所属来源管理。
-                </p>
-              )}
-              <div className="commerce-skills-actions commerce-skill-detail-actions">
-                {detail.item.editable ? (
-                  <>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={busy}
-                      icon={<IconEditOutlineRegular size={15} />}
-                      onClick={() => {
-                        setEditing(true);
-                        setTab('source');
-                      }}
-                    >
-                      编辑技能
-                    </Button>
-                    <Button
-                      size="sm"
-                      disabled={busy}
-                      icon={<IconFolderOpenOutlineRegular size={15} />}
-                      onClick={() =>
-                        void run(() => actions.directory({ workspaceId, id: detail.item.id }))
-                      }
-                    >
-                      打开目录
-                    </Button>
-                    <Button
-                      size="sm"
-                      disabled={busy}
-                      icon={<IconTrashOutlineRegular size={15} />}
-                      onClick={() => navigate(() => setDialog('remove'))}
-                    >
-                      卸载
-                    </Button>
-                  </>
-                ) : (
-                  <Button size="sm" variant="outline" onClick={actions.plugins}>
-                    插件管理
-                  </Button>
-                )}
-              </div>
-              <div className="commerce-skill-tabs" role="tablist" aria-label="技能内容">
-                {[
-                  ['description', '说明'],
-                  ['source', 'SKILL.md'],
-                  ['resources', `资源 (${detail.resources.length})`],
-                ].map(([value, label]) => (
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={tab === value}
-                    key={value}
-                    onClick={() => setTab(value!)}
+            <div className="commerce-skills-grid">
+              {items.map((item) => (
+                <button
+                  type="button"
+                  key={item.id}
+                  className="commerce-skill-row"
+                  aria-label={`查看技能 ${item.name}`}
+                  onClick={() =>
+                    navigate(() => {
+                      setEditing(false);
+                      dirtyRef.current = false;
+                      if (detail) actions.drafts.delete(detail.item.id);
+                      setSelected(item.id);
+                      setDetailOpen(true);
+                      setTab('description');
+                      setError('');
+                      setNotice('');
+                    })
+                  }
+                >
+                  <span className="commerce-skill-card-heading">
+                    <span className="commerce-skill-card-icon">
+                      <IconSkillOutlineRegular size={24} />
+                    </span>
+                    <span className={`commerce-skill-state ${item.error ? 'is-error' : ''}`}>
+                      {status(item)}
+                    </span>
+                  </span>
+                  <strong className="commerce-skill-row-title" title={item.name}>
+                    {item.name}
+                  </strong>
+                  <span
+                    className="commerce-skill-row-description"
+                    title={item.description || item.error || undefined}
                   >
-                    {label}
-                  </button>
-                ))}
+                    {item.description || item.error}
+                  </span>
+                  <span
+                    className="commerce-skill-row-source"
+                    title={
+                      item.scope === 'workspace'
+                        ? catalog.workspaces.find((workspace) => workspace.id === workspaceId)
+                            ?.title
+                        : item.provider
+                    }
+                  >
+                    {sourceLabel(item.source)}
+                    {item.scope === 'workspace'
+                      ? ` · ${catalog.workspaces.find((workspace) => workspace.id === workspaceId)?.title ?? ''}`
+                      : !item.editable
+                        ? ' · 只读'
+                        : ''}
+                  </span>
+                </button>
+              ))}
+            </div>
+            {!loading && !items.length && (
+              <div className="commerce-skills-empty">
+                <IconSkillOutlineRegular size={28} />
+                <h2>{query || filter !== 'all' ? '没有匹配的技能' : '这里还没有技能'}</h2>
+                <p>
+                  {query || filter !== 'all'
+                    ? '试试其它关键词或调整状态筛选。'
+                    : '新建技能或导入本地技能目录，让 Agent 复用你的工作方法。'}
+                </p>
               </div>
-              <div className="commerce-skill-content" role="tabpanel">
-                {tab === 'description' && (
-                  <MarkdownText
-                    labels={labels}
-                    text={detail.raw.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '')}
-                  />
+            )}
+          </section>
+        ) : (
+          <section className="commerce-skill-detail" aria-label="技能详情">
+            <div className="commerce-skill-back">
+              <Button
+                variant="toolbar"
+                disabled={busy}
+                onClick={() =>
+                  navigate(() => {
+                    if (detail) actions.drafts.delete(detail.item.id);
+                    setEditing(false);
+                    dirtyRef.current = false;
+                    setDetailOpen(false);
+                    setError('');
+                    setNotice('');
+                  })
+                }
+              >
+                ← 返回技能列表
+              </Button>
+            </div>
+            {!detail ? (
+              <div className="commerce-skills-empty">
+                {selected ? (
+                  error ? (
+                    <>
+                      <p>暂时无法读取技能。</p>
+                      <Button onClick={() => void run(() => loadDetail(selected))}>重新读取</Button>
+                    </>
+                  ) : (
+                    '正在读取技能…'
+                  )
+                ) : (
+                  '选择技能查看说明与资源'
                 )}
-                {tab === 'source' && (
-                  <>
-                    <textarea
-                      className="commerce-skill-editor"
-                      aria-label="技能文件内容"
-                      spellCheck={false}
-                      readOnly={!editing || !detail.item.editable || busy}
-                      value={raw}
-                      onChange={(e) => setRaw(e.target.value)}
+              </div>
+            ) : (
+              <>
+                <div className="commerce-skill-detail-heading">
+                  <div>
+                    <h2>{detail.item.name}</h2>
+                    <p>{detail.item.description}</p>
+                  </div>
+                  {detail.item.editable && (
+                    <Switch
+                      label="启用技能"
+                      checked={detail.item.modelInvocable || detail.item.userInvocable}
+                      disabled={busy || dirty || Boolean(detail.item.error)}
+                      onChange={(enabled) =>
+                        void run(() =>
+                          mutate({
+                            action: 'toggle',
+                            workspaceId,
+                            id: detail.item.id,
+                            revision: detail.item.revision,
+                            enabled,
+                          }),
+                        )
+                      }
                     />
-                    {editing && (
-                      <div className="commerce-skills-actions commerce-skill-save">
-                        <span>{dirty ? '有未保存的修改' : '编辑 SKILL.md 与元数据'}</span>
-                        <Button
-                          disabled={busy}
-                          onClick={() => {
-                            actions.drafts.delete(detail.item.id);
-                            setRaw(detail.raw);
-                            setEditing(false);
-                          }}
-                        >
-                          取消
-                        </Button>
-                        <Button
-                          variant="primary"
-                          disabled={busy || !dirty}
-                          onClick={() =>
-                            void run(() =>
-                              mutate({
-                                action: 'save',
-                                workspaceId,
-                                id: detail.item.id,
-                                revision: detail.item.revision,
-                                raw,
-                              }),
-                            )
-                          }
-                        >
-                          保存修改
-                        </Button>
-                      </div>
-                    )}
-                  </>
+                  )}
+                </div>
+                <div className="commerce-skill-metadata">
+                  <span>{sourceLabel(detail.item.source)}</span>
+                  <span>{status(detail.item)}</span>
+                </div>
+                {detail.item.path && (
+                  <p className="commerce-skill-path" title={detail.item.path}>
+                    {detail.item.path}
+                  </p>
                 )}
-                {tab === 'resources' && (
-                  <>
-                    {detail.resources.length ? (
-                      <ul className="commerce-skill-resources">
-                        {detail.resources.map((resource) => (
-                          <li key={resource.path}>
-                            <code>{resource.path}</code>
-                            <span>
-                              {resource.bytes < 1024
-                                ? `${resource.bytes} B`
-                                : `${(resource.bytes / 1024).toFixed(1)} KB`}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p className="commerce-skills-muted">没有附带的本地资源。</p>
-                    )}
-                  </>
+                {detail.item.error && (
+                  <p className="commerce-skills-error" role="alert">
+                    {detail.item.error}
+                  </p>
                 )}
-              </div>
-            </>
-          )}
-        </section>
+                {!detail.item.effective && !detail.item.error && (
+                  <p className="commerce-skills-muted">
+                    当前范围使用优先级更高的同名技能，此文件的修改不会替换生效项。
+                  </p>
+                )}
+                {!detail.item.editable && (
+                  <p className="commerce-skills-muted">
+                    此技能由内置组件或插件提供，请通过所属来源管理。
+                  </p>
+                )}
+                <div className="commerce-skills-actions commerce-skill-detail-actions">
+                  {detail.item.editable ? (
+                    <>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={busy}
+                        icon={<IconEditOutlineRegular size={15} />}
+                        onClick={() => {
+                          setEditing(true);
+                          setTab('source');
+                        }}
+                      >
+                        编辑技能
+                      </Button>
+                      <Button
+                        size="sm"
+                        disabled={busy}
+                        icon={<IconFolderOpenOutlineRegular size={15} />}
+                        onClick={() =>
+                          void run(() => actions.directory({ workspaceId, id: detail.item.id }))
+                        }
+                      >
+                        打开目录
+                      </Button>
+                      <Button
+                        size="sm"
+                        disabled={busy}
+                        icon={<IconTrashOutlineRegular size={15} />}
+                        onClick={() => navigate(() => setDialog('remove'))}
+                      >
+                        卸载
+                      </Button>
+                    </>
+                  ) : (
+                    <Button size="sm" variant="outline" onClick={actions.plugins}>
+                      插件管理
+                    </Button>
+                  )}
+                </div>
+                <div className="commerce-skill-tabs" role="tablist" aria-label="技能内容">
+                  {[
+                    ['description', '说明'],
+                    ['source', 'SKILL.md'],
+                    ['resources', `资源 (${detail.resources.length})`],
+                  ].map(([value, label]) => (
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={tab === value}
+                      key={value}
+                      onClick={() => setTab(value!)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <div className="commerce-skill-content" role="tabpanel">
+                  {tab === 'description' && (
+                    <MarkdownText
+                      labels={labels}
+                      text={detail.raw.replace(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/, '')}
+                    />
+                  )}
+                  {tab === 'source' && (
+                    <>
+                      <textarea
+                        className="commerce-skill-editor"
+                        aria-label="技能文件内容"
+                        spellCheck={false}
+                        readOnly={!editing || !detail.item.editable || busy}
+                        value={raw}
+                        onChange={(e) => setRaw(e.target.value)}
+                      />
+                      {editing && (
+                        <div className="commerce-skills-actions commerce-skill-save">
+                          <span>{dirty ? '有未保存的修改' : '编辑 SKILL.md 与元数据'}</span>
+                          <Button
+                            disabled={busy}
+                            onClick={() => {
+                              actions.drafts.delete(detail.item.id);
+                              setRaw(detail.raw);
+                              setEditing(false);
+                            }}
+                          >
+                            取消
+                          </Button>
+                          <Button
+                            variant="primary"
+                            disabled={busy || !dirty}
+                            onClick={() =>
+                              void run(() =>
+                                mutate({
+                                  action: 'save',
+                                  workspaceId,
+                                  id: detail.item.id,
+                                  revision: detail.item.revision,
+                                  raw,
+                                }),
+                              )
+                            }
+                          >
+                            保存修改
+                          </Button>
+                        </div>
+                      )}
+                    </>
+                  )}
+                  {tab === 'resources' && (
+                    <>
+                      {detail.resources.length ? (
+                        <ul className="commerce-skill-resources">
+                          {detail.resources.map((resource) => (
+                            <li key={resource.path}>
+                              <code>{resource.path}</code>
+                              <span>
+                                {resource.bytes < 1024
+                                  ? `${resource.bytes} B`
+                                  : `${(resource.bytes / 1024).toFixed(1)} KB`}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="commerce-skills-muted">没有附带的本地资源。</p>
+                      )}
+                    </>
+                  )}
+                </div>
+              </>
+            )}
+          </section>
+        )}
       </div>
       <Modal
         open={dialog === 'create'}
@@ -859,7 +910,7 @@ export function mountSkills(ctx: Context) {
   });
   const actions: SkillActions = {
     drafts: new Map(),
-    selection: { workspaceId: null, id: null },
+    selection: { workspaceId: null, id: null, detailOpen: false },
     catalog: (view) => remote.catalog(view).then(unwrap),
     detail: (view) => remote.detail(view).then(unwrap),
     mutate: (request) => remote.mutate(request).then(unwrap),
