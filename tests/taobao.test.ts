@@ -385,8 +385,57 @@ async function fixture() {
     });
     return id;
   });
-  return { core, directory, site, call, generated, attachments, signal };
+  return { core, directory, site, call, generated, attachments, signal, tools };
 }
+
+test('preview resolves final images in order without site calls or task mutations', async () => {
+  const f = await fixture();
+  const { task } = await f.call('taobao_soutu_prepare', { itemId: f.site.id });
+  const calls = f.site.calls.length;
+  const args = {
+    taskId: task.id,
+    title: '艾锐伦折叠车车把咖啡杯架',
+    body: '通勤途中带上随行杯。\n车把旁的杯架，让停车取杯更方便。',
+    attachments: [f.generated[2]!, f.generated[0]!, f.generated[1]!],
+  };
+  const value = await f.tools.get('taobao_soutu_preview').execute(args, {
+    agent: {
+      session: {
+        id: 'session-a',
+        deriveMessages: () =>
+          f.generated.map((id) => ({
+            type: 'image',
+            attachment: {
+              attachmentId: id,
+              mediaType: 'image/png',
+              width: 800,
+              height: 800,
+              bytes: f.attachments.get(id)!.length,
+            },
+          })),
+      },
+    },
+    signal: f.signal.signal,
+  });
+  expect(JSON.parse(value.data)).toEqual({
+    kind: 'commerce.soutu.preview',
+    ...args,
+    itemId: f.site.id,
+    productTitle: task.input.product.title,
+  });
+  expect(value.images.map((ref: any) => f.attachments.get(ref.attachmentId))).toEqual(
+    args.attachments.map((id) => f.attachments.get(id)),
+  );
+  expect(f.site.calls).toHaveLength(calls);
+  expect(f.site.uploads).toHaveLength(0);
+  expect(f.site.published).toHaveLength(0);
+  expect(await f.core.request('soutu.get', { sessionId: 'session-a', taskId: task.id })).toEqual(
+    task,
+  );
+  await expect(
+    f.call('taobao_soutu_preview', { ...args, attachments: ['unknown'] }),
+  ).rejects.toThrow('当前会话');
+});
 
 test('actual tools drive Rust checkpoints and site SDK to publish without any DOM action', async () => {
   const f = await fixture();

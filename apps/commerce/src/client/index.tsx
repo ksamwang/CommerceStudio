@@ -11,6 +11,7 @@ import { mountBrand } from './brand.js';
 import css from './style.css';
 import { mountBrowserCommands } from './browser.js';
 import { mountImages } from './images.js';
+import { mountSoutuPreview } from './soutu-preview.js';
 import { mountSkills } from './skills.js';
 import { BrowserConnections, type BrowserConnectionsProps } from './browser-connections.js';
 
@@ -194,6 +195,7 @@ export async function apply(ctx: Context) {
     ],
     mountImages,
   );
+  ctx.inject(['uiConversation'], mountSoutuPreview);
 }
 
 function mountWorkbench(ctx: Context) {

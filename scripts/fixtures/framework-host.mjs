@@ -77,6 +77,7 @@ try {
     taobaoToolsRegistered: [
       'taobao_product_search',
       'taobao_soutu_prepare',
+      'taobao_soutu_preview',
       'taobao_soutu_publish',
       'taobao_soutu_status',
     ].every((name) => Boolean(ctx.get('tools').get(name))),

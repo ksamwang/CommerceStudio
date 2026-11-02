@@ -22,6 +22,7 @@ const publishInput = z
     waitSeconds: seconds.default(30),
   })
   .strict();
+const previewInput = publishInput.omit({ waitSeconds: true });
 
 type Run = { abort: AbortController; done: Promise<void> };
 export class TaobaoController {
@@ -444,6 +445,18 @@ export class TaobaoController {
         },
       },
       {
+        name: 'taobao_soutu_preview',
+        title: '预览搜推图文',
+        description:
+          '在当前会话即时展示最终搜推图文：按发布顺序排列的图片（首张封面）、完整标题和正文。只读取当前会话附件，不访问淘宝、不上传、不发布。生成检查完成后、询问用户确认之前调用；已获发布授权时不必额外询问。发布使用同一 taskId、title、body 和 attachments；修改后重新预览。',
+        parameters: {
+          taskId: { type: 'string', required: true },
+          title: { type: 'string', required: true },
+          body: { type: 'string', required: true },
+          attachments: { type: 'array', required: true, items: { type: 'string' } },
+        },
+      },
+      {
         name: 'taobao_soutu_publish',
         title: '发布搜推图文',
         description:
@@ -550,6 +563,36 @@ export class TaobaoController {
                 );
                 return this.output(
                   await this.wait(sessionId, args.taskId, args.waitSeconds, exec.signal),
+                );
+              }
+              if (definition.name === 'taobao_soutu_preview') {
+                const args = previewInput.parse(raw);
+                const task = await this.get(sessionId, args.taskId);
+                const images: ImageReference[] = [];
+                for (const id of args.attachments) {
+                  const [file] = await browserAttachmentFiles(
+                    this.ctx,
+                    sessionId,
+                    exec.agent.session.deriveMessages(),
+                    [id],
+                    exec.signal,
+                    Number.MAX_SAFE_INTEGER, // Local preview; platform upload limits apply at publish.
+                  );
+                  const ref = await this.ctx.attachments.saveImage({
+                    data: Buffer.from(file!.base64, 'base64'),
+                    mediaType: file!.mediaType,
+                    name: file!.name,
+                  });
+                  images.push({ ...ref, attachmentId: String(ref.attachmentId) });
+                }
+                return this.output(
+                  {
+                    kind: 'commerce.soutu.preview',
+                    ...args,
+                    itemId: task.input.product.itemId,
+                    productTitle: task.input.product.title,
+                  },
+                  images,
                 );
               }
               const args = z

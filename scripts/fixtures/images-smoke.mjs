@@ -321,7 +321,70 @@ export async function checkImages(window, request, { waitFor, screenshot }) {
       'Actual assistant tool call is recorded',
     );
     assert.equal(calls.length, 5, 'One submission per intentional image request');
+    await evaluate('document.querySelector("button[aria-label=生图模型]").click()');
+    const preview = await request('soutu-preview-config', { sessionId });
+    await submitCommand('/imagen mock soutu review');
+    await waitFor(
+      'document.body.innerText.includes("请核对上方图片和文案")',
+      'Agent waits for review before completing the turn',
+    );
+    await waitFor(
+      'document.querySelectorAll(".commerce-soutu-preview img").length === 4 && [...document.querySelectorAll(".commerce-soutu-preview img")].every(i=>i.complete && i.naturalWidth===256)',
+      'All final image previews are visible while the question is pending',
+    );
+    assert.equal(
+      await evaluate('document.querySelector(".commerce-soutu-preview-copy").innerText'),
+      `添加标题 · ${preview.title.length}/20 字符\n\n${preview.title}\n\n内容描述 · ${preview.body.length}/1000 字符\n\n${preview.body}`,
+    );
+    assert.deepEqual(
+      await evaluate(
+        '[...document.querySelectorAll(".commerce-soutu-preview figcaption")].map(e=>e.textContent)',
+      ),
+      ['1 · 封面', '2 · 配图', '3 · 配图', '4 · 配图'],
+    );
+    const pending = await request('image-transcript', { sessionId });
+    assert(
+      pending.some(
+        (m) =>
+          m.role === 'assistant' &&
+          m.content.some((p) => p.type === 'tool-call' && p.name === 'ask_user_question'),
+      ),
+    );
+    assert(
+      !pending.some((m) => m.role === 'tool' && m.toolCallId === 'mock-review-1'),
+      'Question has not been answered',
+    );
+    await screenshot('-soutu-preview');
+    await evaluate('document.querySelector(".commerce-soutu-preview img").click()');
+    await waitFor(
+      'Boolean(document.querySelector("[role=dialog]"))',
+      'Native image lightbox opens',
+    );
+    await screenshot('-soutu-preview-lightbox');
+    await evaluate(
+      'document.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}))',
+    );
+    nativeTheme.themeSource = 'dark';
+    await delay(100);
+    await screenshot('-soutu-preview-dark');
+    nativeTheme.themeSource = 'light';
+    await new Promise((resolve) => {
+      window.webContents.once('did-finish-load', resolve);
+      window.webContents.reload();
+    });
+    await waitFor(
+      'Boolean(document.querySelector(".commerce-assistant button"))',
+      'Workbench after preview reload',
+    );
+    await evaluate('document.querySelector(".commerce-assistant button").click()');
+    await waitFor(
+      'document.querySelectorAll(".commerce-soutu-preview img").length === 4 && [...document.querySelectorAll(".commerce-soutu-preview img")].every(i=>i.complete && i.naturalWidth===256)',
+      'Preview replays from durable session while awaiting confirmation',
+    );
     return {
+      soutuPreviewBeforeConfirmation: true,
+      soutuPreviewReplay: true,
+      soutuNativeImageLightbox: true,
       imageModelDiscovery: true,
       imageAutomaticDiscovery: true,
       imageCachedDiscovery: true,

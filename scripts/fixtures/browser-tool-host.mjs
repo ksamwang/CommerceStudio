@@ -5,6 +5,7 @@ import { browserToolNames } from '../../apps/commerce/dist/browser-tools.js';
 void runDesktopHost(({ ctx }) => {
   const imageSessions = new Set();
   let imageCall = 0;
+  let previewDraft;
   ctx.on('agent/request', async ({ agent }, next) =>
     imageSessions.has(agent.session.id)
       ? { provider: 'image-mock', model: 'text-existing' }
@@ -22,9 +23,42 @@ void runDesktopHost(({ ctx }) => {
           (part) => part.type === 'text' && part.text.startsWith('请使用 imagen'),
         ),
     );
-    const hasResult = options.messages
-      .slice(lastUser + 1)
-      .some((message) => message.role === 'tool');
+    const results = options.messages.slice(lastUser + 1).filter((m) => m.role === 'tool');
+    const hasResult = results.length > 0;
+    const prompt = options.messages[lastUser]?.content
+      .filter((part) => part.type === 'text')
+      .map((part) => part.text)
+      .join('\n');
+    if (previewDraft && prompt?.includes('mock soutu review') && results.length < 2) {
+      const name = hasResult ? 'ask_user_question' : 'taobao_soutu_preview';
+      const args = JSON.stringify(
+        hasResult
+          ? {
+              questions: [
+                {
+                  id: 'publish',
+                  header: '确认发布',
+                  question: '请核对上方图片和文案，是否发布？',
+                  options: [
+                    { label: '确认发布', description: '继续发布' },
+                    { label: '先不发布', description: '保留预览' },
+                  ],
+                },
+              ],
+            }
+          : previewDraft,
+      );
+      const id = `mock-review-${results.length}`;
+      yield { type: 'block-start', index: 0, blockType: 'tool-call' };
+      yield { type: 'tool-call-delta', index: 0, id, name, argumentsDelta: args };
+      yield {
+        type: 'block-end',
+        index: 0,
+        block: { type: 'tool-call', id, name, arguments: args },
+      };
+      yield { type: 'finish', reason: { kind: 'tool-calls' } };
+      return;
+    }
     if (hasResult) {
       const text = '图片已生成，结果见上方 imagen 工具调用。';
       yield { type: 'block-start', index: 0, blockType: 'text' };
@@ -33,10 +67,6 @@ void runDesktopHost(({ ctx }) => {
       yield { type: 'finish', reason: { kind: 'stop' } };
       return;
     }
-    const prompt = options.messages[lastUser]?.content
-      .filter((part) => part.type === 'text')
-      .map((part) => part.text)
-      .join('\n');
     const id = `mock-imagen-${++imageCall}`;
     const args = JSON.stringify({ action: 'generate', prompt, waitSeconds: 5 });
     yield { type: 'block-start', index: 0, blockType: 'tool-call' };
@@ -112,6 +142,31 @@ void runDesktopHost(({ ctx }) => {
             imageTool: Boolean(ctx.get('tools').get('imagen')),
           },
         });
+        return;
+      }
+      if (action === 'soutu-preview-config') {
+        const jobs = await ctx.get('commerceImages').list({ sessionId: request.sessionId });
+        const ref = jobs.find((job) => job.assets.length).assets[0].preview;
+        const task = await ctx.get('commerceCore').request('soutu.create', {
+          sessionId: request.sessionId,
+          operationKey: 'desktop-preview',
+          binding: { connectionId: 'fixture-only', generation: 'fixture-only' },
+          product: {
+            itemId: '793937033910',
+            sellerId: 'fixture-only',
+            title: '艾锐伦自行车咖啡杯支架',
+            mainImages: ['https://fixture.invalid/main.png'],
+            detailImages: ['https://fixture.invalid/detail.png'],
+          },
+          references: [ref],
+        });
+        previewDraft = {
+          taskId: task.id,
+          title: '艾锐伦折叠车车把咖啡杯架',
+          body: '通勤途中也能带上喜欢的饮品。\n车把旁的杯架，让停车取杯更方便。',
+          attachments: Array(4).fill(ref.attachmentId),
+        };
+        process.send({ test: 'browser-tool', id, result: previewDraft });
         return;
       }
       if (

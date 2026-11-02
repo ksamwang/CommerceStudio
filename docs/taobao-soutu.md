@@ -4,18 +4,20 @@
 
 ## 调用边界
 
-| 工具                                                                   | 职责                                                |
-| ---------------------------------------------------------------------- | --------------------------------------------------- |
-| `taobao_product_search(query?, page?)`                                 | 当前店铺商品搜索与分页，供会话选品                  |
-| `taobao_soutu_prepare(itemId, operationKey?)`                          | 获取主图、按顺序排列的详情图及参考附件，返回任务    |
-| `taobao_soutu_publish(taskId, title, body, attachments, waitSeconds?)` | 上传、查重、发布并回查，默认等待30秒，可指定0–600秒 |
-| `taobao_soutu_status(taskId, waitSeconds?, reconcile?)`                | 查询检查点与产物；reconcile执行只读发布回查         |
+| 工具                                                                   | 职责                                                   |
+| ---------------------------------------------------------------------- | ------------------------------------------------------ |
+| `taobao_product_search(query?, page?)`                                 | 当前店铺商品搜索与分页，供会话选品                     |
+| `taobao_soutu_prepare(itemId, operationKey?)`                          | 获取主图、按顺序排列的详情图及参考附件，返回任务       |
+| `taobao_soutu_preview(taskId, title, body, attachments)`               | 会话即时展示最终图片、封面顺序与完整文案；不上传或发布 |
+| `taobao_soutu_publish(taskId, title, body, attachments, waitSeconds?)` | 上传、查重、发布并回查，默认等待30秒，可指定0–600秒    |
+| `taobao_soutu_status(taskId, waitSeconds?, reconcile?)`                | 查询检查点与产物；reconcile执行只读发布回查            |
 
 技能负责用户选品、商品理解、文案和生图检查。用户没有指定商品时，先在会话选择；用户明确只制作或先审核时，技能不调用 publish。完整搜推任务包含自动发布，不添加重复确认界面。
 
 ## 实现
 
-- `apps/commerce/src/taobao-controller.ts`：Harness 工具、附件、后台任务生命周期。沿用通用工具卡片和图片消息，不新增 UI。
+- `apps/commerce/src/taobao-controller.ts`：Harness 工具、附件、后台任务生命周期。
+- `apps/commerce/src/client/soutu-preview.tsx`：通过公开 Conversation Definition 与 Chat Slot，在预览工具返回时即时显示最终图文，位于工具过程折叠之外。复用 Harness 图片附件和放大查看；等待确认时可见，历史会话重载可恢复，不增加独立业务页或确认门槛。
 - `taobao-api.ts`：会话绑定的 BrowserBroker 适配，短请求、结果分页、原图分块传输及 API 调用。
 - `taobao-page.ts`：注入目标页面 MAIN world 的固定适配函数，仅调用网站 API/SDK 和读取结构化初始化数据。没有 DOM 选择器、文件输入控件或页面点击回退。
 - `crates/commerce-core/src/soutu.rs`：规则校验、快照锁定、状态转换、发布去重及恢复。
@@ -48,7 +50,7 @@ prepare 保存完整主图和详情图 URL 清单，自动提取至多3张主图
 
 ## 检查范围
 
-`tests/taobao.test.ts` 使用脱敏后的录制响应结构，执行实际页面适配函数、工具和 Rust RPC，覆盖正常发布、查重等待、分片、上传/发布丢失响应、重启、快照锁定、会话与浏览器绑定。Electron 检查通过真实 MAIN world 验证原图分块传输、File 创建和图片解码。`check:framework` 验证四个工具由真实 Harness Host 注册。
+`tests/taobao.test.ts` 使用脱敏后的录制响应结构，执行实际页面适配函数、工具和 Rust RPC，覆盖正常发布、查重等待、分片、上传/发布丢失响应、重启、快照锁定、会话与浏览器绑定，以及预览保留图序且不访问平台或修改任务。Electron 检查通过真实 MAIN world 验证原图分块传输、File 创建和图片解码，并在 Agent 等待回答时检查有序图片与完整文案预览、原生放大和历史重载。`check:framework` 验证工具由真实 Harness Host 注册。
 
 2026-11-03 通过真实 Harness 工具、Gateway 与已连接的 Chrome 实测商品 `793937033910`，图片准备返回5张主图、11张商品详情图和8个可解码的参考附件，本次约1.3秒。主图与详情图附件已目视抽查，商品对应正确。此实测只执行 prepare，没有调用生图、上传或发布。
 

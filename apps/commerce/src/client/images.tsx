@@ -60,15 +60,17 @@ function ImageTurnResult(
     snapshot.nodes.turnDataSource(props.turn.turn, 'tool-call').getSnapshot(),
   );
   const images: { attachment: ImageAttachmentRef }[] = [];
+  let hasSoutuPreview = false;
   const collect = (block: ToolCallBlock) => {
     if (!('kind' in block)) return;
+    if (block.name === 'taobao_soutu_preview' && !block.isError) hasSoutuPreview = true;
     if (block.name === 'imagen' && !block.isError)
       for (const part of block.content)
         if (part.type === 'image') images.push({ attachment: part.attachment });
     block.subCalls.forEach(collect);
   };
   tools.forEach((tool: ToolChatData) => collect(tool.root));
-  if (!images.length) return null;
+  if (!images.length || hasSoutuPreview) return null;
   return (
     <div className="commerce-imagen-result">
       {props.renderFactorySlot('conversation.images.content', {
