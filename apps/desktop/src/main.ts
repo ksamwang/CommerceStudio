@@ -28,6 +28,33 @@ if (!primaryInstance) {
 }
 let corePid: number | undefined;
 const selections = new Map<string, DesktopSelection>();
+const skillRequests = new Map<
+  string,
+  {
+    resolve: (value: { id?: string; path?: string }) => void;
+    reject: (error: Error) => void;
+    timer: ReturnType<typeof setTimeout>;
+  }
+>();
+function requestSkill(
+  action: 'import' | 'directory',
+  view: { workspaceId: string | null; id?: string },
+  source?: string,
+) {
+  return new Promise<{ id?: string; path?: string }>((resolve, reject) => {
+    if (!host?.connected) {
+      reject(new Error('本地服务未连接。'));
+      return;
+    }
+    const id = randomUUID();
+    const timer = setTimeout(() => {
+      skillRequests.delete(id);
+      reject(new Error('技能操作超时，请检查当前状态后再试。'));
+    }, 30000);
+    skillRequests.set(id, { resolve, reject, timer });
+    host.send({ type: 'commerce-skill', id, action, view, source });
+  });
+}
 
 const redact = (value: string) => value.replace(/([?&]token=)[^\s&]+/g, '$1[redacted]');
 async function startHost(): Promise<string> {
@@ -65,6 +92,26 @@ async function startHost(): Promise<string> {
       }
     });
     child.on('message', (message: unknown) => {
+      if (
+        message &&
+        typeof message === 'object' &&
+        'type' in message &&
+        message.type === 'commerce-skill-result' &&
+        'id' in message &&
+        typeof message.id === 'string'
+      ) {
+        const waiter = skillRequests.get(message.id);
+        if (waiter) {
+          skillRequests.delete(message.id);
+          clearTimeout(waiter.timer);
+          if ('error' in message && typeof message.error === 'string')
+            waiter.reject(new Error(message.error));
+          else if ('result' in message && message.result && typeof message.result === 'object')
+            waiter.resolve(message.result);
+          else waiter.reject(new Error('无效的技能操作结果。'));
+        }
+        return;
+      }
       if (
         typeof message !== 'object' ||
         message === null ||
@@ -149,6 +196,41 @@ function registerDesktopIpc(browser: DesktopBrowserGuests) {
     return entry;
   };
   handle('commerce:file:pick', () => pick('file'));
+  const skillView = (
+    value: unknown,
+  ): { workspaceId: string | null; id?: string; kind?: 'file' | 'directory' } => {
+    if (
+      !value ||
+      typeof value !== 'object' ||
+      !('workspaceId' in value) ||
+      (value.workspaceId !== null && typeof value.workspaceId !== 'string')
+    )
+      throw new Error('无效的技能操作。');
+    return {
+      workspaceId: value.workspaceId,
+      ...('id' in value && typeof value.id === 'string' ? { id: value.id } : {}),
+      ...('kind' in value && (value.kind === 'file' || value.kind === 'directory')
+        ? { kind: value.kind }
+        : {}),
+    };
+  };
+  handle('commerce:skill:import', async (value) => {
+    const view = skillView(value);
+    if (!view.kind) throw new Error('请选择技能文件或目录。');
+    const entry = await pick(view.kind);
+    if (!entry) return null;
+    const result = await requestSkill('import', { workspaceId: view.workspaceId }, entry.path);
+    if (!result.id) throw new Error('技能导入未返回结果。');
+    return { id: result.id };
+  });
+  handle('commerce:skill:directory', async (value) => {
+    const view = skillView(value);
+    if (!view.id) throw new Error('请选择技能。');
+    const result = await requestSkill('directory', view);
+    if (!result.path) throw new Error('技能目录不可用。');
+    const error = await shell.openPath(result.path);
+    if (error) throw new Error(error);
+  });
   handle('commerce:browser:acquire', (workspace) =>
     browser.acquire(window!.webContents, workspace),
   );

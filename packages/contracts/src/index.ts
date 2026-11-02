@@ -1,5 +1,15 @@
 export type { CommerceProtocol } from './generated.js';
 export type {
+  SkillFile,
+  SkillDocument,
+  SkillResource,
+  SkillPath,
+  SkillRoots,
+  WriteSkill,
+  ChangeSkill,
+  ImportSkill,
+} from './generated.js';
+export type {
   ImageProtocol,
   ImageModel,
   CachedImageModel,

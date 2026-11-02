@@ -77,6 +77,8 @@ if (process.isMainFrame) {
     chooseDirectory: () => ipcRenderer.invoke('commerce:directory:pick'),
     reveal: (id: string) => ipcRenderer.invoke('commerce:path:reveal', id),
     openDirectory: (id: string) => ipcRenderer.invoke('commerce:directory:open', id),
+    importSkill: (request) => ipcRenderer.invoke('commerce:skill:import', request),
+    openSkillDirectory: (request) => ipcRenderer.invoke('commerce:skill:directory', request),
   } satisfies DesktopBridge);
   // Public compatibility bridge consumed by Harness's native workspace picker.
   contextBridge.exposeInMainWorld('__DSH_DIRECTORY_PICKER__', {

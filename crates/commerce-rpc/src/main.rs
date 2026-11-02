@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use std::{path::PathBuf, sync::Arc};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 mod images;
+mod skills;
 
 fn params<T: DeserializeOwned>(value: Value) -> Result<T, Value> {
     serde_json::from_value(value).map_err(|e| json!({"code":-32602,"message":e.to_string()}))
@@ -14,9 +15,13 @@ fn params<T: DeserializeOwned>(value: Value) -> Result<T, Value> {
 async fn dispatch(
     service: Option<&CommerceService>,
     images: &mut images::Images,
+    skills: &mut skills::Skills,
     method: &str,
     value: Value,
 ) -> Result<Value, Value> {
+    if method.starts_with("skill.") {
+        return skills.dispatch(method, value);
+    }
     if method.starts_with("image.") {
         return images.dispatch(method, value);
     }
@@ -85,6 +90,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     };
     let mut images = images::Images::open(path.join("media"))?;
+    let mut skills = skills::Skills::open(path.join("skills")).map_err(|e| e.to_string())?;
     let example = if framework_only {
         None
     } else {
@@ -135,6 +141,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let result = dispatch(
                         example.as_ref().map(|(service, _, _)| service),
                         &mut images,
+                        &mut skills,
                         request["method"].as_str().unwrap(),
                         request.get("params").cloned().unwrap_or_else(|| json!({})),
                     )

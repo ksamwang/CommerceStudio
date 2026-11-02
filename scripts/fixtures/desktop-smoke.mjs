@@ -7,6 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { app, dialog, nativeImage, nativeTheme, shell } from 'electron';
 import { checkClipboard } from './clipboard-smoke.mjs';
 import { checkImages } from './images-smoke.mjs';
+import { checkSkills } from './skills-smoke.mjs';
 import { checkBrowser } from './browser-smoke.mjs';
 import { checkBrowserTool } from './browser-tool-smoke.mjs';
 import { checkBrowserAutomation } from './browser-automation-smoke.mjs';
@@ -127,6 +128,27 @@ void import('../../apps/desktop/dist/main.js')
       defaultWorkspace.path,
       join(process.env.COMMERCE_DOCUMENTS_DIR, 'CommerceStudio', 'default-workspace'),
     );
+    if (process.env.COMMERCE_SMOKE_FOCUS === 'skills') {
+      await evaluate('document.querySelector(".commerce-assistant button").click()');
+      await waitFor('Boolean(document.querySelector("[contenteditable=true]"))', 'Conversation');
+      const end = Date.now() + 15000;
+      while (!(await requestBrowserTool('status')).connected.length) {
+        assert(Date.now() < end, 'Session connection');
+        await delay(100);
+      }
+      const checks = await checkSkills(window, requestBrowserTool, {
+        waitFor,
+        screenshot,
+        directory: process.env.COMMERCE_SMOKE_DIRECTORY,
+        selectPaths: (paths) => {
+          selectedPaths = paths;
+        },
+        opened: () => opened,
+      });
+      status = { hostPid: runtime.hostPid, corePid: runtime.corePid, ...checks, modelCalls: 0 };
+      window.close();
+      return;
+    }
     await delay(600);
     assert.equal(
       await evaluate('Boolean(document.querySelector("[role=dialog]"))'),
@@ -235,6 +257,15 @@ void import('../../apps/desktop/dist/main.js')
     await screenshot('-conversation');
     assert.equal(await evaluate('document.body.innerText.includes("deepseek-harness")'), false);
     const clipboardChecks = await checkClipboard(window, requestBrowserTool, { waitFor });
+    const skillChecks = await checkSkills(window, requestBrowserTool, {
+      waitFor,
+      screenshot,
+      directory,
+      selectPaths: (paths) => {
+        selectedPaths = paths;
+      },
+      opened: () => opened,
+    });
     const imageChecks = await checkImages(window, requestBrowserTool, { waitFor, screenshot });
     const browserChecks = await checkBrowser(window, { waitFor, screenshot });
     const agentBrowserChecks = await checkBrowserTool(window, requestBrowserTool, {
@@ -285,6 +316,7 @@ void import('../../apps/desktop/dist/main.js')
       accountFreeSettings: true,
       apiKeyEditor: true,
       ...clipboardChecks,
+      ...skillChecks,
       ...imageChecks,
       ...browserChecks,
       ...agentBrowserChecks,

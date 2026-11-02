@@ -10,6 +10,17 @@ await build({
   format: 'cjs',
   target: 'chrome144',
   external: ['react', 'react/jsx-runtime', 'react-dom', '@deepseek-ai/dsh-client-ui-primitives'],
+  plugins: [
+    {
+      name: 'harness-client-entry',
+      setup(builder) {
+        builder.onResolve({ filter: /^@deepseek-ai\/dsh-client-ui-skill\/client$/ }, () => ({
+          path: '@deepseek-ai/dsh-client-ui-skill',
+          external: true,
+        }));
+      },
+    },
+  ],
   loader: { '.css': 'text', '.svg': 'text' },
   banner: {
     js: 'window.__ModuleLoader__.load({id:"@commerce/app",factory:(require)=>{var module={exports:{}};var exports=module.exports;',

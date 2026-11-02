@@ -5,58 +5,82 @@
   "type": "object",
   "properties": {
     "core.health": {
-      "$ref": "#/$defs/Method9"
+      "$ref": "#/$defs/Method15"
     },
     "image.cacheCatalog": {
-      "$ref": "#/$defs/Method2"
-    },
-    "image.cancel": {
-      "$ref": "#/$defs/Method7"
-    },
-    "image.catalogCache": {
-      "$ref": "#/$defs/Method"
-    },
-    "image.claim": {
-      "$ref": "#/$defs/Method7"
-    },
-    "image.create": {
-      "$ref": "#/$defs/Method5"
-    },
-    "image.get": {
-      "$ref": "#/$defs/Method7"
-    },
-    "image.list": {
-      "$ref": "#/$defs/Method6"
-    },
-    "image.preferences": {
-      "$ref": "#/$defs/Method3"
-    },
-    "image.select": {
-      "$ref": "#/$defs/Method4"
-    },
-    "image.settle": {
       "$ref": "#/$defs/Method8"
     },
-    "product.create": {
-      "$ref": "#/$defs/Method10"
+    "image.cancel": {
+      "$ref": "#/$defs/Method13"
     },
-    "task.advance": {
-      "$ref": "#/$defs/Method12"
+    "image.catalogCache": {
+      "$ref": "#/$defs/Method7"
     },
-    "task.approve": {
-      "$ref": "#/$defs/Method14"
+    "image.claim": {
+      "$ref": "#/$defs/Method13"
     },
-    "task.create": {
+    "image.create": {
       "$ref": "#/$defs/Method11"
     },
-    "task.get": {
+    "image.get": {
+      "$ref": "#/$defs/Method13"
+    },
+    "image.list": {
       "$ref": "#/$defs/Method12"
     },
+    "image.preferences": {
+      "$ref": "#/$defs/Method9"
+    },
+    "image.select": {
+      "$ref": "#/$defs/Method10"
+    },
+    "image.settle": {
+      "$ref": "#/$defs/Method14"
+    },
+    "product.create": {
+      "$ref": "#/$defs/Method16"
+    },
+    "skill.import": {
+      "$ref": "#/$defs/Method6"
+    },
+    "skill.read": {
+      "$ref": "#/$defs/Method2"
+    },
+    "skill.remove": {
+      "$ref": "#/$defs/Method5"
+    },
+    "skill.scan": {
+      "$ref": "#/$defs/Method"
+    },
+    "skill.toggle": {
+      "$ref": "#/$defs/Method4"
+    },
+    "skill.write": {
+      "$ref": "#/$defs/Method3"
+    },
+    "task.advance": {
+      "$ref": "#/$defs/Method18"
+    },
+    "task.approve": {
+      "$ref": "#/$defs/Method20"
+    },
+    "task.create": {
+      "$ref": "#/$defs/Method17"
+    },
+    "task.get": {
+      "$ref": "#/$defs/Method18"
+    },
     "task.list": {
-      "$ref": "#/$defs/Method13"
+      "$ref": "#/$defs/Method19"
     }
   },
   "required": [
+    "skill.scan",
+    "skill.read",
+    "skill.write",
+    "skill.toggle",
+    "skill.remove",
+    "skill.import",
     "image.catalogCache",
     "image.cacheCatalog",
     "image.preferences",
@@ -134,6 +158,28 @@
         "model",
         "protocol",
         "label"
+      ]
+    },
+    "ChangeSkill": {
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "path": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "revision"
       ]
     },
     "CreateImageJob": {
@@ -575,6 +621,22 @@
         "sessionId"
       ]
     },
+    "ImportSkill": {
+      "type": "object",
+      "properties": {
+        "root": {
+          "type": "string"
+        },
+        "source": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "source",
+        "root"
+      ]
+    },
     "ListingDraft": {
       "type": "object",
       "properties": {
@@ -713,12 +775,12 @@
       "type": "object",
       "properties": {
         "params": {
-          "$ref": "#/$defs/Empty"
+          "$ref": "#/$defs/SkillRoots"
         },
         "result": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/ImageCatalogCache"
+            "$ref": "#/$defs/SkillFile"
           }
         }
       },
@@ -728,114 +790,6 @@
       ]
     },
     "Method10": {
-      "type": "object",
-      "properties": {
-        "params": {
-          "$ref": "#/$defs/CreateProduct"
-        },
-        "result": {
-          "$ref": "#/$defs/Product"
-        }
-      },
-      "required": [
-        "params",
-        "result"
-      ]
-    },
-    "Method11": {
-      "type": "object",
-      "properties": {
-        "params": {
-          "$ref": "#/$defs/CreateTask"
-        },
-        "result": {
-          "$ref": "#/$defs/ListingTask"
-        }
-      },
-      "required": [
-        "params",
-        "result"
-      ]
-    },
-    "Method12": {
-      "type": "object",
-      "properties": {
-        "params": {
-          "$ref": "#/$defs/TaskId"
-        },
-        "result": {
-          "$ref": "#/$defs/ListingTask"
-        }
-      },
-      "required": [
-        "params",
-        "result"
-      ]
-    },
-    "Method13": {
-      "type": "object",
-      "properties": {
-        "params": {
-          "$ref": "#/$defs/Empty"
-        },
-        "result": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/ListingTask"
-          }
-        }
-      },
-      "required": [
-        "params",
-        "result"
-      ]
-    },
-    "Method14": {
-      "type": "object",
-      "properties": {
-        "params": {
-          "$ref": "#/$defs/ApproveTask"
-        },
-        "result": {
-          "$ref": "#/$defs/ListingTask"
-        }
-      },
-      "required": [
-        "params",
-        "result"
-      ]
-    },
-    "Method2": {
-      "type": "object",
-      "properties": {
-        "params": {
-          "$ref": "#/$defs/CacheImageCatalog"
-        },
-        "result": {
-          "$ref": "#/$defs/ImageCatalogCache"
-        }
-      },
-      "required": [
-        "params",
-        "result"
-      ]
-    },
-    "Method3": {
-      "type": "object",
-      "properties": {
-        "params": {
-          "$ref": "#/$defs/Empty"
-        },
-        "result": {
-          "$ref": "#/$defs/ImagePreferences"
-        }
-      },
-      "required": [
-        "params",
-        "result"
-      ]
-    },
-    "Method4": {
       "type": "object",
       "properties": {
         "params": {
@@ -850,7 +804,7 @@
         "result"
       ]
     },
-    "Method5": {
+    "Method11": {
       "type": "object",
       "properties": {
         "params": {
@@ -865,7 +819,7 @@
         "result"
       ]
     },
-    "Method6": {
+    "Method12": {
       "type": "object",
       "properties": {
         "params": {
@@ -883,7 +837,7 @@
         "result"
       ]
     },
-    "Method7": {
+    "Method13": {
       "type": "object",
       "properties": {
         "params": {
@@ -898,7 +852,7 @@
         "result"
       ]
     },
-    "Method8": {
+    "Method14": {
       "type": "object",
       "properties": {
         "params": {
@@ -913,7 +867,7 @@
         "result"
       ]
     },
-    "Method9": {
+    "Method15": {
       "type": "object",
       "properties": {
         "params": {
@@ -921,6 +875,207 @@
         },
         "result": {
           "$ref": "#/$defs/Health"
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method16": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/CreateProduct"
+        },
+        "result": {
+          "$ref": "#/$defs/Product"
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method17": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/CreateTask"
+        },
+        "result": {
+          "$ref": "#/$defs/ListingTask"
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method18": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/TaskId"
+        },
+        "result": {
+          "$ref": "#/$defs/ListingTask"
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method19": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/Empty"
+        },
+        "result": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ListingTask"
+          }
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method2": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/SkillPath"
+        },
+        "result": {
+          "$ref": "#/$defs/SkillDocument"
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method20": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/ApproveTask"
+        },
+        "result": {
+          "$ref": "#/$defs/ListingTask"
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method3": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/WriteSkill"
+        },
+        "result": {
+          "$ref": "#/$defs/SkillDocument"
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method4": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/ChangeSkill"
+        },
+        "result": {
+          "$ref": "#/$defs/SkillDocument"
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method5": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/ChangeSkill"
+        },
+        "result": {
+          "$ref": "#/$defs/Empty"
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method6": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/ImportSkill"
+        },
+        "result": {
+          "$ref": "#/$defs/SkillDocument"
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method7": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/Empty"
+        },
+        "result": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ImageCatalogCache"
+          }
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method8": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/CacheImageCatalog"
+        },
+        "result": {
+          "$ref": "#/$defs/ImageCatalogCache"
+        }
+      },
+      "required": [
+        "params",
+        "result"
+      ]
+    },
+    "Method9": {
+      "type": "object",
+      "properties": {
+        "params": {
+          "$ref": "#/$defs/Empty"
+        },
+        "result": {
+          "$ref": "#/$defs/ImagePreferences"
         }
       },
       "required": [
@@ -1031,6 +1186,112 @@
         "assets"
       ]
     },
+    "SkillDocument": {
+      "type": "object",
+      "properties": {
+        "entry": {
+          "$ref": "#/$defs/SkillFile"
+        },
+        "raw": {
+          "type": "string"
+        },
+        "resources": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SkillResource"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "entry",
+        "raw",
+        "resources"
+      ]
+    },
+    "SkillFile": {
+      "type": "object",
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "error": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "modelInvocable": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        },
+        "userInvocable": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "name",
+        "description",
+        "revision",
+        "modelInvocable",
+        "userInvocable"
+      ]
+    },
+    "SkillPath": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "path"
+      ]
+    },
+    "SkillResource": {
+      "type": "object",
+      "properties": {
+        "bytes": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "bytes"
+      ]
+    },
+    "SkillRoots": {
+      "type": "object",
+      "properties": {
+        "roots": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "roots"
+      ]
+    },
     "StepRecord": {
       "type": "object",
       "properties": {
@@ -1118,6 +1379,28 @@
         "completed",
         "rejected",
         "needs_reconciliation"
+      ]
+    },
+    "WriteSkill": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "raw": {
+          "type": "string"
+        },
+        "revision": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "raw"
       ]
     }
   }

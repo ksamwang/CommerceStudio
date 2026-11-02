@@ -2,6 +2,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 mod images;
 pub use images::*;
+mod skills;
+pub use skills::*;
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -145,6 +147,18 @@ pub struct Method<P, R> {
 /// Type-generation input only. Method names and payloads originate in Rust.
 #[derive(JsonSchema)]
 pub struct CommerceProtocol {
+    #[serde(rename = "skill.scan")]
+    pub skill_scan: Method<SkillRoots, Vec<SkillFile>>,
+    #[serde(rename = "skill.read")]
+    pub skill_read: Method<SkillPath, SkillDocument>,
+    #[serde(rename = "skill.write")]
+    pub skill_write: Method<WriteSkill, SkillDocument>,
+    #[serde(rename = "skill.toggle")]
+    pub skill_toggle: Method<ChangeSkill, SkillDocument>,
+    #[serde(rename = "skill.remove")]
+    pub skill_remove: Method<ChangeSkill, Empty>,
+    #[serde(rename = "skill.import")]
+    pub skill_import: Method<ImportSkill, SkillDocument>,
     #[serde(rename = "image.catalogCache")]
     pub image_catalog_cache: Method<Empty, Vec<ImageCatalogCache>>,
     #[serde(rename = "image.cacheCatalog")]

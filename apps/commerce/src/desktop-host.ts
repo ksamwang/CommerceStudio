@@ -1,4 +1,6 @@
 import { startHarness } from './runtime.js';
+import { z } from 'zod';
+import { skillViewSchema } from './skill-remote.js';
 import type {} from '@deepseek-ai/dsh-host-webserver';
 import type {} from '@deepseek-ai/dsh-client-connection';
 import { pathToFileURL } from 'node:url';
@@ -10,6 +12,52 @@ export async function runDesktopHost(
   try {
     if (!process.send) throw new Error('Desktop Host requires its parent IPC channel.');
     const runtime = await startHarness(['--no-open', '--port', '0']);
+    process.on('message', (message) => {
+      if (
+        !message ||
+        typeof message !== 'object' ||
+        !('type' in message) ||
+        message.type !== 'commerce-skill'
+      )
+        return;
+      void (async () => {
+        try {
+          const request = z
+            .discriminatedUnion('action', [
+              z.object({
+                type: z.literal('commerce-skill'),
+                id: z.string(),
+                action: z.literal('import'),
+                view: skillViewSchema,
+                source: z.string().min(1),
+              }),
+              z.object({
+                type: z.literal('commerce-skill'),
+                id: z.string(),
+                action: z.literal('directory'),
+                view: skillViewSchema.extend({ id: z.string() }),
+                source: z.unknown().optional(),
+              }),
+            ])
+            .parse(message);
+          const controller = runtime.ctx.commerceSkills;
+          const result =
+            request.action === 'import'
+              ? await controller.importSelected(request.view, request.source)
+              : request.action === 'directory'
+                ? { path: await controller.directory(request.view) }
+                : undefined;
+          if (!result) throw new Error('未知技能操作。');
+          process.send?.({ type: 'commerce-skill-result', id: request.id, result });
+        } catch (error) {
+          process.send?.({
+            type: 'commerce-skill-result',
+            id: 'id' in message ? message.id : undefined,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+      })();
+    });
     const stop = async () => {
       await runtime.shutdown.shutdown(0);
       if (process.connected) process.disconnect();

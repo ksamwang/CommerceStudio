@@ -10,4 +10,9 @@ export interface DesktopBridge {
   chooseDirectory(): Promise<DesktopSelection | null>;
   reveal(id: string): Promise<void>;
   openDirectory(id: string): Promise<void>;
+  importSkill(request: {
+    workspaceId: string | null;
+    kind: 'file' | 'directory';
+  }): Promise<{ id: string } | null>;
+  openSkillDirectory(request: { workspaceId: string | null; id: string }): Promise<void>;
 }

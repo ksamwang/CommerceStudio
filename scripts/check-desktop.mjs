@@ -7,10 +7,15 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
+if (process.argv.includes('--skills')) process.env.COMMERCE_SMOKE_FOCUS = 'skills';
 const require = createRequire(new URL('../apps/desktop/package.json', import.meta.url));
 const temporary = await mkdtemp(join(tmpdir(), 'commerce-desktop-smoke-'));
 const directory = join(temporary, 'files');
 await mkdir(directory);
+// Bound project skill discovery to the fixture; the user's home may itself be a Git repository.
+await mkdir(join(temporary, 'Documents', 'CommerceStudio', 'default-workspace', '.git'), {
+  recursive: true,
+});
 await writeFile(join(directory, 'sample.txt'), 'Desktop bridge test.');
 const env = {
   ...process.env,
@@ -19,6 +24,7 @@ const env = {
   COMMERCE_DATA_DIR: join(temporary, 'business'),
   COMMERCE_DOCUMENTS_DIR: join(temporary, 'Documents'),
   COMMERCE_WORKSPACE_DIR: '',
+  DSH_AGENTS_HOME: join(temporary, 'agents'),
   COMMERCE_BROWSER_PIPE:
     process.platform === 'win32'
       ? `\\\\.\\pipe\\commerce-test-${process.pid}`

@@ -26,6 +26,8 @@ flowchart TB
 
 已实现工作台导航和页面，使用 `main` / `sidebar.panellist` Slots。页面通过共享 Typert contribution 调用 `commerceFramework/health`，由 Host 转到 Rust `core.health`，沿用 Harness 认证与严格参数校验。原生文件操作经独立 preload IPC 到 Electron 主进程，按窗口、主 frame、origin 和已选路径 ID 校验。
 
+技能管理使用独立左侧导航和 `main` Slot。`commerceSkills` Gateway 提供目录、详情、变更与监听；Rust 负责本地技能文件和调用策略保存，Electron 负责原生导入与目录打开。发现和调用继续复用 Harness `FileSystemSkillProvider`、Skills registry、原生工具及菜单；应用与工作区范围、只读来源和恢复规则见 [技能管理](skills.md)。
+
 Harness 消息复制和会话 ID 复制沿用上游 `navigator.clipboard` 链路；Electron 仅为应用主窗口、主 frame 且属于私有 Host origin 的请求允许 `clipboard-sanitized-write`，同时处理权限检查与请求。剪贴板读取、子 frame 和浏览器 Guest 的权限仍拒绝，不额外暴露剪贴板 IPC。
 
 应用内浏览器复用 Harness `ui-sidebar-browser` 面板。Electron 主进程管理 Guest 租约、工作区内存分区、导航策略与释放；应用 renderer 仅能挂载获准 Guest，外部网页不加载应用 preload、不访问 Node 或 Harness 内部 Host。浏览器基础设施不进入 Rust 业务层，也不注册店铺自动化工具。

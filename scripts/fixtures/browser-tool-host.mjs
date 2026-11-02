@@ -66,6 +66,24 @@ void runDesktopHost(({ ctx }) => {
         });
         return;
       }
+      if (action === 'skill-catalog') {
+        process.send({
+          test: 'browser-tool',
+          id,
+          result: await ctx
+            .get('commerceSkills')
+            .catalog({ workspaceId: request.workspaceId ?? null }),
+        });
+        return;
+      }
+      if (action === 'skill-mutate') {
+        process.send({
+          test: 'browser-tool',
+          id,
+          result: await ctx.get('commerceSkills').mutate(request.value),
+        });
+        return;
+      }
       if (action === 'image-config') {
         imageSessions.add(request.sessionId);
         const directory = ctx
