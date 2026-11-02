@@ -106,15 +106,45 @@
   gap: 8px;
   width: 100%;
 }
-.commerce-skill-card-icon {
+.commerce-skill-icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  background: var(--dsw-alias-bg-layer-2);
+  border-radius: 12px;
+  color: var(--skill-icon-color);
+  background: var(--skill-icon-bg);
+  box-shadow: inset 0 0 0 1px var(--skill-icon-border);
+}
+.commerce-skill-icon--blue {
+  --skill-icon-color: light-dark(#3567ba, #9ebfff);
+  --skill-icon-bg: light-dark(#edf3fc, #263449);
+  --skill-icon-border: light-dark(#dfe8f8, #334560);
+}
+.commerce-skill-icon--violet {
+  --skill-icon-color: light-dark(#7851ad, #c8aff3);
+  --skill-icon-bg: light-dark(#f3effa, #352b43);
+  --skill-icon-border: light-dark(#e9e0f5, #463859);
+}
+.commerce-skill-icon--teal {
+  --skill-icon-color: light-dark(#26786d, #8ad0c1);
+  --skill-icon-bg: light-dark(#eaf5f1, #233a35);
+  --skill-icon-border: light-dark(#d8ebe5, #304c44);
+}
+.commerce-skill-icon--amber {
+  --skill-icon-color: light-dark(#96661f, #e0bb7c);
+  --skill-icon-bg: light-dark(#fbf3e6, #403425);
+  --skill-icon-border: light-dark(#f0e5cf, #534431);
+}
+.commerce-skill-icon--rose {
+  --skill-icon-color: light-dark(#ad526a, #e6a7ba);
+  --skill-icon-bg: light-dark(#fbf0f3, #412c34);
+  --skill-icon-border: light-dark(#f2e0e7, #553943);
+}
+.commerce-skill-icon--slate {
+  --skill-icon-color: light-dark(#5a6e89, #b1bfd2);
+  --skill-icon-bg: light-dark(#eef2f6, #2e3540);
+  --skill-icon-border: light-dark(#e0e7ef, #3d4756);
 }
 .commerce-skill-row-title {
   display: block;
@@ -182,6 +212,14 @@
 }
 .commerce-skill-detail-heading > button {
   flex-shrink: 0;
+}
+.commerce-skill-detail-identity {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+.commerce-skill-detail-identity > div {
+  min-width: 0;
 }
 .commerce-skill-metadata {
   display: flex;

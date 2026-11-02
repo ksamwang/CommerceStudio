@@ -27,6 +27,7 @@ import type {
 } from '../skill-remote.js';
 import type { RemoteResult } from '@deepseek-ai/dsh-typert-protocol';
 import css from './skills.css';
+import { SkillIcon } from './skill-icon.js';
 import * as upstreamSkillUi from '@deepseek-ai/dsh-client-ui-skill/client';
 
 const PANEL = 'commerce-skills' as MainPanelId;
@@ -387,9 +388,7 @@ function SkillsPage({ actions }: { actions: SkillActions }) {
                   }
                 >
                   <span className="commerce-skill-card-heading">
-                    <span className="commerce-skill-card-icon">
-                      <IconSkillOutlineRegular size={24} />
-                    </span>
+                    <SkillIcon name={item.name} />
                     <span className={`commerce-skill-state ${item.error ? 'is-error' : ''}`}>
                       {status(item)}
                     </span>
@@ -472,9 +471,12 @@ function SkillsPage({ actions }: { actions: SkillActions }) {
             ) : (
               <>
                 <div className="commerce-skill-detail-heading">
-                  <div>
-                    <h2>{detail.item.name}</h2>
-                    <p>{detail.item.description}</p>
+                  <div className="commerce-skill-detail-identity">
+                    <SkillIcon name={detail.item.name} size={48} />
+                    <div>
+                      <h2>{detail.item.name}</h2>
+                      <p>{detail.item.description}</p>
+                    </div>
                   </div>
                   {detail.item.editable && (
                     <Switch
