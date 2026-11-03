@@ -116,12 +116,6 @@ class ExtensionPage extends EventEmitter implements BrowserPage {
   isLoadingMainFrame() {
     return this.loading;
   }
-  focus() {
-    /* Target selection is explicit in browser_focus, not a side effect of text input. */
-  }
-  isFocused() {
-    return this.tab.active;
-  }
   stop() {
     this.loading = false;
     void this.debugger.sendCommand('Page.stopLoading').catch(() => {});
@@ -157,9 +151,19 @@ class ExtensionPage extends EventEmitter implements BrowserPage {
     goForward: () => this.history(1, true),
   };
   async capturePage() {
+    const { cssVisualViewport: viewport } =
+      await this.debugger.sendCommand('Page.getLayoutMetrics');
     const { data } = await this.debugger.sendCommand('Page.captureScreenshot', {
       format: 'png',
-      captureBeyondViewport: false,
+      fromSurface: true,
+      captureBeyondViewport: true,
+      clip: {
+        x: viewport.pageX,
+        y: viewport.pageY,
+        width: viewport.clientWidth,
+        height: viewport.clientHeight,
+        scale: 1,
+      },
     });
     return nativeImage.createFromBuffer(Buffer.from(data, 'base64'));
   }
@@ -181,12 +185,10 @@ export class ExtensionBrowser {
   private bindings = new Map<string, Binding>();
   private pages = new Map<string, Record>();
   private pending = new Map<string, { abort: AbortController; sessionId: string }>();
-  private nativeFiles: BrowserFiles;
   constructor(
     private owner: WebContents,
     private hostOrigin: () => string,
   ) {
-    this.nativeFiles = new BrowserFiles(owner);
     this.transport.on('event', (connection, event) => {
       const row = this.pages.get(this.key(connection, event.tabId));
       if (!row) return;
@@ -238,25 +240,15 @@ export class ExtensionBrowser {
     let row = this.pages.get(key);
     if (row) return row;
     const page = new ExtensionPage(this.transport, connection, tab);
+    const nativeFiles = new BrowserFiles(this.owner, page);
     const automation = new BrowserAutomation(
       page,
       (url) => this.allowed(url),
-      async () => {
-        const tabs = await page.rpc('tabs');
-        const current = tabs.find((item: ChromeTab) => item.id === tab.id);
-        if (current) page.tab = current;
-        if (!current?.active || !current?.focused) return false;
-        const focused = await page.debugger.sendCommand('Runtime.evaluate', {
-          expression: 'document.hasFocus()',
-          returnByValue: true,
-        });
-        return focused.result?.value === true;
-      },
       (paused) => {
         void page.rpc('takeover', { paused }).catch(() => {});
       },
       {
-        pickUpload: (check) => this.nativeFiles.pickUpload(check),
+        pickUpload: (check) => nativeFiles.pickUpload(check),
         accept: (event) => event.preventDefault(),
         execute: async (op, downloadId, check) => {
           check();
@@ -385,6 +377,7 @@ export class ExtensionBrowser {
               ...tab,
               tabId: this.key(connection, tab.id),
               browserTabId: tab.id,
+              selected: binding.tabId === this.key(connection, tab.id),
               paused:
                 this.pages.get(this.key(connection, tab.id))?.automation.isPaused ??
                 Boolean((tab as any).paused),
@@ -406,8 +399,6 @@ export class ExtensionBrowser {
         delete binding.tabId;
         return { handled: true, result: this.success(tabId!, { closed: true }) };
       }
-      if (!tab.active || !(tab as any).focused)
-        throw new Error('目标不是用户浏览器当前标签，请先 browser_focus。');
       const row = await this.page(connection, tab);
       await row.automation.prepare();
       await row.page.refresh();

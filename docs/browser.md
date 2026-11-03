@@ -1,6 +1,8 @@
 # 桌面浏览器操作
 
-CommerceStudio 的浏览器工具操作会话右侧真实可见的 Chromium 标签页。用户看到的页面、输入框和登录状态就是 Agent 操作的对象。框架不另开隐藏浏览器，不要求更换现有 LLM 提供商。
+> 当前后台执行改动尚未通过完整桌面回归：隐藏页面的跨域 iframe 点击仍有失败。此版本处于开发验证阶段，不能视为已完成交付。
+
+CommerceStudio 的浏览器工具默认在后台操作会话绑定的 Chromium 任务标签。页面仍属于 Harness 右栏或用户的 Chrome / Edge；登录状态和人工查看时的页面就是同一个对象。普通操作不会激活窗口、切换前台标签、展开侧栏或使用系统鼠标、键盘与剪贴板；不要求更换现有 LLM 提供商。
 
 ## 使用
 
@@ -15,15 +17,19 @@ CommerceStudio 的浏览器工具操作会话右侧真实可见的 Chromium 标�
 
 单张截图的 PNG 上限为 6 MB，Base64 传输后最多 8 MB。图片原图／附件上传每次合计上限为 12 MB。桌面 Host 通过 Harness 公开的 `typert-gateway.streamInboxBytes` 配置将流缓冲上限设为 18 MB，为 Base64 和 JSON 元数据留出空间，避免上游默认 256 KiB 限制关闭控制流。内置和扩展浏览器使用相同上限；超过图片上限返回明确错误，不取消整条会话连接。
 
+内置浏览器新建标签需要所属会话已打开，使用 Harness 原有挂载入口；在未展示会话调用会立即报错，不切换用户会话或创建悬空标签。Chrome/Edge 执行端不依赖侧栏挂载，可在后台会话新建标签。
+
+浏览器控制流按会话保留，切换工作台、会话、前台窗口或标签不会中断已有任务。关闭目标标签、执行端断开、取消与人工接管仍会中断，结果不明时不重放。Harness 的 keepMounted 浏览器继续使用原有 Guest；保留页通过透明且不可交互的布局保留渲染视口，避免 display:none / visibility:hidden 导致 0×0 视口和截图挂起。截图只临时唤醒页面合成器，不展示或聚焦应用窗口。
+
 右键浏览器标签，选择“接管浏览器 · 暂停 Agent”，会立即暂停该 Guest 并中断在途操作。手动完成登录或表单修改后，通过同一菜单“恢复 Agent 浏览器操作”，再让 Agent 重新读取页面。普通手动输入会使旧元素引用过期；工具执行期间检测到手动按键/点击时自动接管。Agent 没有恢复接管状态的工具。
 
 ## 图片流转
 
 `browser_image(tabId,url)` 通过所选页面的 Chromium 网络栈读取观察到的 HTTP(S) 图片，沿用该浏览器凭据并支持跨域 CDN，不复制 Cookie 或使用 Host HTTP 客户端。CDP `Network.loadNetworkResource`／`IO.read` 分块读取，最多 12 MB；Host 校验、解码后返回 Harness 原生图片附件及逐字节保存的原文件。图片附件 ID 可传给 `imagen.references`，原文件 ID 可上传；HTML 登录响应、无效图像、超限和中断都明确失败。
 
-`browser_upload_attachment(tabId,ref,attachments)` 接受当前会话的图片附件／原文件 ID，或该会话 `imagen` 生成的 preview／original ID。生成结果的 preview ID 自动解析为原文件，防止上传缩小的会话预览。Host 核对归属、读取附件并传递有界图片数据，不暴露本机路径。共用自动化在新读取的 file input 上创建 File，按顺序设置 FileList，触发 input/change；用户无需另存图片再弹出文件选择器。控件支持多选时可传多图，每次至多9张、合计12 MB；否则逐张操作并重新读取 ref。返回只证明已交给网页控件，须继续核对站点上传反馈。原生 `browser_upload` 文件选择器保持可用。
+`browser_upload_attachment(tabId,ref,attachments)` 接受当前会话的图片附件／原文件 ID，或该会话 `imagen` 生成的 preview／original ID。生成结果的 preview ID 自动解析为原文件，防止上传缩小的会话预览。Host 核对归属、读取附件并传递有界图片数据，不暴露本机路径。共用自动化在新读取的 file input 上创建 File，按顺序设置 FileList，触发 input/change；用户无需另存图片再弹出文件选择器。控件支持多选时可传多图，每次至多9张、合计12 MB；否则逐张操作并重新读取 ref。返回只证明已交给网页控件，须继续核对站点上传反馈。原生 `browser_upload` 先返回 `requiresUserAction:true`，并在会话顶部“浏览器文件请求”展示不抢焦点的选择入口。用户点击后才打开文件选择器，选择本身不会提交网页；之后重新读取目标控件，再调用上传。
 
-两项能力复用内置与扩展的同一自动化、会话身份、焦点、人工接管及引用失效机制。不能从附件文本中伪造归属，取消或结果不明确时不重放上传／发布。
+两项能力复用内置与扩展的同一自动化、会话身份、文档内定位、人工接管及引用失效机制。不能从附件文本中伪造归属，取消或结果不明确时不重放上传／发布。
 
 ## iframe 表单与输入验收
 
@@ -43,9 +49,9 @@ CommerceStudio 的浏览器工具操作会话右侧真实可见的 Chromium 标�
 
 外部执行端复用 `BrowserAutomation`、DevTools、JavaScript 与原始 CDP 实现，使用 `chrome.debugger` 代替 Electron debugger。协议能力受当前 Chrome/Edge 版本及 debugger 扩展 API 限制；不开放远程调试端口。用户现有页面与浏览器账号状态直接保留，不复制到应用分区，不另建 LLM 配置。
 
-外部标签必须先通过 `browser_focus` 选中；输入前重新核对活动标签与窗口焦点。扩展弹窗提供暂停/恢复；Chrome 调试提示条的取消也会进入暂停。操作期间页面内的人工按键、点击和滚轮会触发接管，空闲时使旧引用失效。扩展对 CDP 输入短暂抑制自身输入通知，不能保证区分同一瞬间的人工输入；需要确定中断时使用扩展“暂停当前标签”。浏览器工具栏和系统弹窗不属于内容脚本的输入观察范围。
+外部任务通过精确 tabId 在后台执行；`browser_open` 新建不激活的标签并复用当前配置文件的登录。省略 tabId 时使用该会话最近的任务目标，用户切换标签不改变这个目标；通过 `browser_tabs` 的 active / selected 分别观察用户前台标签和任务目标。`browser_focus` 仅在用户明确要求展示时调用，会主动选中标签并展示浏览器窗口，普通自动化不应先调用它。扩展弹窗提供暂停/恢复；Chrome 调试提示条的取消也会进入暂停。操作期间页面内的人工按键、点击和滚轮会触发接管，空闲时使旧引用失效。扩展对 CDP 输入短暂抑制自身输入通知，不能保证区分同一瞬间的人工输入；需要确定中断时使用扩展“暂停当前标签”。浏览器工具栏和系统弹窗不属于内容脚本的输入观察范围。
 
-外部本机文件上传沿用 CommerceStudio 原生文件选择器，会话图片则可用 `browser_upload_attachment` 直接传递原图。外部下载由 Chrome 管理：`configure` 使用 Chrome 设置中的下载目录，`disable` 在连接期间取消该配置文件中新开始的下载（Chrome 扩展 API 不提供每标签下载拦截；不保证开始写入前阻止），`list/cancel/reveal` 使用 Chrome 下载 API，列表范围为该配置文件，不能将其解释为仅当前标签。协议时间线可能包含该 Chrome 实例提供的其他进程事件，能力输出用 `traceScope` 明示范围。系统窗口、浏览器工具栏和扩展管理不属于网页自动化。
+外部本机文件上传先在会话顶部“浏览器文件请求”提示，用户点击后才打开 CommerceStudio 原生文件选择器；文件选择按任务标签保存，完成后重新读取控件再调用上传。会话图片则可用 `browser_upload_attachment` 直接传递原图。外部下载由 Chrome 管理：`configure` 使用 Chrome 设置中的下载目录，`disable` 在连接期间取消该配置文件中新开始的下载（Chrome 扩展 API 不提供每标签下载拦截；不保证开始写入前阻止），`list/cancel/reveal` 使用 Chrome 下载 API，列表范围为该配置文件，不能将其解释为仅当前标签。协议时间线可能包含该 Chrome 实例提供的其他进程事件，能力输出用 `traceScope` 明示范围。系统窗口、浏览器工具栏和扩展管理不属于网页自动化。
 
 通信链路为：Harness 工具 → 认证 Gateway 会话流 → preload 结构化命令 → Electron 本地命名管道 → Rust Native Messaging Host → MV3 service worker → Chrome debugger。Rust Host 只转发长度前缀帧，不承载业务或模型逻辑。大消息分块传输；超时/取消/断开会终止等待，迟到响应不能匹配新请求。Windows 安装使用当前用户的 Chrome/Edge NativeMessagingHosts 注册；测试完成后恢复先前注册。
 
@@ -94,8 +100,8 @@ Windows 默认安装目录为 `%USERPROFILE%\.commercestudio\browser-native`。�
 | `browser_memory`       | `usage/collect` 堆和 DOM 计数、GC；`sample_start/stop/read` 分配采样                                                                        |
 | `browser_emulate`      | `status/set/reset`；视口尺寸、DPR、移动布局、离线/延迟/带宽、CPU 限速、UA、语言、时区、颜色主题                                             |
 | `browser_dialog`       | `status/accept/dismiss` 网页 JavaScript alert / confirm / prompt；prompt 可提供文本                                                         |
-| `browser_upload`       | 对观察到的文件输入框打开原生文件选择器，仅上传用户选中的文件；返回文件名和大小，不接收任意路径                                              |
-| `browser_downloads`    | `configure/list/cancel/reveal/disable`；用户选择目录后允许当前标签下载，查看进度、取消、在资源管理器定位已完成文件                          |
+| `browser_upload`       | 对观察到的文件输入框请求用户选择文件，用户点击会话入口后才打开原生选择器；再次调用仅上传已选文件；返回文件名和大小，不接收任意路径          |
+| `browser_downloads`    | `configure/list/cancel/reveal/disable`；会话提示后由用户点击选择目录，之后允许当前标签下载，查看进度、取消、在资源管理器定位已完成文件      |
 
 Network 在 Guest 调试通道建立后记录，`stop` 后不记录新请求，`start` 不补回过去流量。请求 ID、源码 ID、断点、栈帧和缓存 ID 都来自观察结果，不能猜测或跨标签复用；导航后须刷新源码和 DOM 等引用。录制中断、网络失败或弹窗不会自动重放请求。JavaScript 弹窗会作为点击的观察结果返回，模型须先用 `browser_dialog` 处理，再继续读页。
 
@@ -103,7 +109,7 @@ Network 在 Guest 调试通道建立后记录，`stop` 后不记录新请求，`
 
 Cookie 值默认隐藏；Network 的凭据头、JSON 敏感字段和存储敏感键默认脱敏。Cookie、Network、Storage、Application 的 `revealValues: true` 可在任务确需原值时读取站点数据；该选项不扩大到应用分区。网页脚本、日志、请求响应与站点数据均按不可信内容返回。
 
-上传需要用户在原生选择器中指定文件。下载默认阻止；`configure` 选择的目录只授权当前标签，文件名由主进程生成唯一前缀并清理路径分隔符，不覆盖任意既有文件。`disable` 阻止后续下载，已经开始的下载可通过 ID 取消。工具不能执行下载文件。接管会停止流量录制、性能采样并恢复暂停的 JavaScript、移除断点，让用户能继续操作；Agent 无法自行解除人工接管。
+原生文件上传和下载目录配置不会由工具突然弹出系统窗口：先返回 `requiresUserAction`，等用户点击会话顶部入口后再选择。上传需要用户在原生选择器中指定文件。下载默认阻止；`configure` 选择的目录只授权当前标签，文件名由主进程生成唯一前缀并清理路径分隔符，不覆盖任意既有文件。`disable` 阻止后续下载，已经开始的下载可通过 ID 取消。工具不能执行下载文件。接管会停止流量录制、性能采样并恢复暂停的 JavaScript、移除断点，让用户能继续操作；Agent 无法自行解除人工接管。
 
 ## 页面 JavaScript 与原始 CDP
 
@@ -124,7 +130,7 @@ Cookie 值默认隐藏；Network 的凭据头、JSON 敏感字段和存储敏感
 3. renderer 仅使用公开 SidebarRight API 管理标签，从准确的 Harness 标签取得 main 颁发的租约。
 4. preload 校验窗口、主 frame、应用 origin 与租约。执行接口支持显式的 `evaluate/cdp` action；原生文件适配器仍通过选择器取得路径。
 5. 主进程使用 Electron debugger 的进程内 CDP，读取 AX 树和实际 DOM 节点；附属 frame target 仍属于同一 Guest，不开放远程调试端口。引用绑定 frame/session、节点身份、页面代次和观察签名，并检查可见性、禁用与遮挡。
-6. 输入前核对应用 DOM 焦点属于指定 webview；截图以主进程原图校验，再在 Host 写入 Harness 附件，模型只收到持久附件引用。
+6. 输入定位到指定文档与 iframe，不要求应用或 webview 获得原生焦点；截图以主进程原图校验，再在 Host 写入 Harness 附件，模型只收到持久附件引用。
 
 网页内容始终是不可信数据。Guest 没有应用 preload、Node、内部 Host 访问权或应用凭据。密码框值在结构化输出中脱敏；工作区站点分区与应用身份分开。
 
@@ -134,4 +140,4 @@ Cookie 值默认隐藏；Network 的凭据头、JSON 敏感字段和存储敏感
 
 图片流转专项：`pnpm check:desktop --browser-media`，扩展端为 `pnpm check:extension`。两者在真实 Chromium 中用带浏览器 Cookie 的跨源商品图、本地模拟的参考生图接口和超过1 MB的生成原图，核对附件归属、图片输入、FileList 图序、input/change 事件和逐字节哈希；同时验证 HTML 响应拒绝、跨会话引用拒绝及上传后旧 ref 失效。不调用付费模型，不向真实店铺发布。
 
-必须执行 `pnpm check`、`pnpm check:framework` 和 `pnpm check:desktop`。桌面 fixture 使用真实 Harness 工具执行、认证 Gateway、上游右栏与 Electron Guest，运行本地表单、跨域 iframe、Shadow DOM、HTML 拖拽、画布和长页面回归；测试覆盖输入焦点、旧引用、非法地址、未颁发租约、暂停中断/恢复、截图附件和标签生命周期。DevTools fixture 验证真实请求/响应及分页脱敏、console 异常、Cookie、两类网页存储、IndexedDB 记录、缓存、Worker、源码断点与作用域、隐藏 DOM、样式修改、时间线/CPU/堆采样、离线模拟、网页弹窗、上传、实际下载及取消。Runtime fixture 验证页面全局变量与选择器、Promise/异常/BigInt、远程对象、frame 上下文、原始 CDP 节点修改与错误、事件及大型结果分页、死循环和异步超时、弹窗后取回结果及接管清理。测试不调用模型，也不向外部网站提交数据；只有测试 fixture 替换了原生文件选择器。
+必须执行 `pnpm check`、`pnpm check:framework` 和 `pnpm check:desktop`。桌面 fixture 使用真实 Harness 工具执行、认证 Gateway、上游右栏与 Electron Guest，运行本地表单、跨域 iframe、Shadow DOM、HTML 拖拽、画布和长页面回归；测试覆盖文档内输入、后台标签/侧栏收起/会话切换时的操作、前台输入与剪贴板不变、旧引用、非法地址、未颁发租约、暂停中断/恢复、截图附件和标签生命周期。DevTools fixture 验证真实请求/响应及分页脱敏、console 异常、Cookie、两类网页存储、IndexedDB 记录、缓存、Worker、源码断点与作用域、隐藏 DOM、样式修改、时间线/CPU/堆采样、离线模拟、网页弹窗、上传、实际下载及取消。Runtime fixture 验证页面全局变量与选择器、Promise/异常/BigInt、远程对象、frame 上下文、原始 CDP 节点修改与错误、事件及大型结果分页、死循环和异步超时、弹窗后取回结果及接管清理。测试不调用模型，也不向外部网站提交数据；只有测试 fixture 替换了原生文件选择器。

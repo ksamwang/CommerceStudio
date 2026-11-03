@@ -207,6 +207,9 @@ export async function checkBrowserAutomation(window, request, { waitFor, screens
       true,
       'A screenshot cannot be reused after an action.',
     );
+    // Manual takeover is exercised after the user explicitly reveals the task tab.
+    await tool('browser_focus', { tabId });
+    current = await tool('browser_read', { tabId });
     await screenshot('-browser-automation');
     const guest = webContents
       .getAllWebContents()
@@ -297,8 +300,8 @@ export async function checkBrowserAutomation(window, request, { waitFor, screens
     await tool('browser_focus', { tabId: other.tabId });
     assert.equal(
       (await raw('browser_navigate', { tabId, url: base + '/form' })).isError,
-      true,
-      'An inactive tab cannot be mutated.',
+      false,
+      'An inactive task tab remains executable without selecting it.',
     );
     await tool('browser_focus', { tabId });
     assert.equal((await tool('browser_close', { tabId })).state.closed, true);

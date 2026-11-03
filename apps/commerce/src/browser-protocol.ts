@@ -183,7 +183,16 @@ export type BrowserLoaded = Extract<BrowserReply['result'], { status: 'loaded' }
 export const browserObservationSchema = z
   .object({ id: identity, lease: identity, url: z.string().max(4096) })
   .strict();
+export interface BrowserFileRequest {
+  id: string;
+  kind: 'upload' | 'directory';
+  title: string;
+  url: string;
+}
 export interface BrowserObservationBridge {
+  pendingFiles(): Promise<BrowserFileRequest[]>;
+  chooseFiles(id: string, accept: boolean): Promise<void>;
+  onFilesChanged(listener: () => void): () => void;
   external(
     command: Extract<BrowserCommand, { kind: 'open' | 'execute' }>,
   ): Promise<{ handled: false } | { handled: true; result: BrowserSuccess | BrowserLoaded }>;

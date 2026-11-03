@@ -56,7 +56,7 @@ export async function checkBrowserRuntime(window, request) {
   };
   try {
     assert.equal((await request('open', { sessionId, url: base })).isError, false);
-    tabId = (await call('browser_tabs')).tabs.find((row) => row.active).tabId;
+    tabId = (await call('browser_tabs')).tabs.find((row) => row.selected).tabId;
     const caps = await tool('browser_capabilities');
     assert(caps.domains.includes('javascript') && caps.domains.includes('raw_cdp'));
     const state = await tool('browser_read');

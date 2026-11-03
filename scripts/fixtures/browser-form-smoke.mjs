@@ -75,10 +75,10 @@ export async function checkBrowserForms(request, sessionId) {
   };
   let tabId;
   try {
-    assert.equal((await request('open', { sessionId, url: base })).isError, false);
+    const opened = await request('open', { sessionId, url: base });
+    assert.equal(opened.isError, false, JSON.stringify(opened));
     let state = await tool('browser_read');
     tabId = state.tabId;
-    await tool('browser_focus', { tabId });
     const deadline = Date.now() + 10000;
     while (!state.elements.some((el) => el.type === 'file')) {
       assert(Date.now() < deadline, 'Nested upload discovery');

@@ -161,7 +161,6 @@ export class BrowserAutomation {
   constructor(
     private readonly guest: BrowserPage,
     private readonly allowed: (url: string) => boolean,
-    private readonly ownsFocus: () => Promise<boolean>,
     private readonly onTakeover: (paused: boolean) => void,
     files: BrowserFileAdapter,
   ) {
@@ -243,6 +242,10 @@ export class BrowserAutomation {
     if (paused) {
       this.runtime.interrupt();
       this.devtools.interrupt();
+      for (const session of ['', ...this.sessions])
+        void this.send('Emulation.setFocusEmulationEnabled', { enabled: false }, session).catch(
+          () => {},
+        );
     }
     this.paused = paused;
     this.epoch++;
@@ -274,8 +277,6 @@ export class BrowserAutomation {
   private async send(method: string, params: object = {}, session = ''): Promise<any> {
     if (!method.startsWith('Input.'))
       return this.guest.debugger.sendCommand(method, params, session || undefined);
-    if (!(await this.ownsFocus()))
-      throw new Error('用户已移开浏览器焦点，已停止输入；请重新读取页面。');
     this.dispatchingInput = true;
     try {
       return await this.devtools.input(
@@ -624,6 +625,7 @@ export class BrowserAutomation {
     if (!quad || quad.length !== 8) throw new Error('元素没有可点击区域。');
     let x = (quad[0]! + quad[2]! + quad[4]! + quad[6]!) / 4;
     let y = (quad[1]! + quad[3]! + quad[5]! + quad[7]!) / 4;
+
     // OOPIF quads are relative to that target. Add its embedding frame's viewport offset.
     let containingSession = target.ref.session;
     const visited = new Set<string>();
@@ -668,7 +670,13 @@ export class BrowserAutomation {
     if (this.loadError)
       throw new Error(`浏览器加载失败：${this.loadError}。操作可能已经发出，不得自动重试。`);
   }
-  private async key(value: string, signal: AbortSignal) {
+  private async capture() {
+    // Capturer visibility wakes the page's compositor without showing or focusing
+    // its BrowserWindow, activating a sidebar tab, or changing DOM presentation.
+    return this.guest.capturePage(undefined, { stayHidden: false, stayAwake: true });
+  }
+
+  private async key(value: string, signal: AbortSignal, session = '') {
     const parts = value.split('+');
     const key = parts.pop()!;
     let modifiers = 0;
@@ -700,42 +708,41 @@ export class BrowserAutomation {
     if (!code)
       throw new Error('不支持的按键。请使用 Enter、Tab、Escape、方向键或 Control+A 等组合。');
     this.check(signal);
-    await this.focusInput(signal);
+    await this.focusInput(signal, session);
     const args = { key: key === 'Space' ? ' ' : key, windowsVirtualKeyCode: code, modifiers };
-    await this.send('Input.dispatchKeyEvent', {
-      type: 'keyDown',
-      ...args,
-      text:
-        !(modifiers & 7) && key === 'Enter'
-          ? '\r'
-          : !modifiers && key === 'Space'
-            ? ' '
-            : !(modifiers & 7) && key.length === 1
-              ? modifiers & 8
-                ? key.toUpperCase()
-                : key
-              : undefined,
-    });
+    await this.send(
+      'Input.dispatchKeyEvent',
+      {
+        type: 'keyDown',
+        ...args,
+        text:
+          !(modifiers & 7) && key === 'Enter'
+            ? '\r'
+            : !modifiers && key === 'Space'
+              ? ' '
+              : !(modifiers & 7) && key.length === 1
+                ? modifiers & 8
+                  ? key.toUpperCase()
+                  : key
+                : undefined,
+      },
+      session,
+    );
     try {
       this.check(signal);
     } finally {
-      await this.send('Input.dispatchKeyEvent', { type: 'keyUp', ...args }).catch(() => {});
+      await this.send('Input.dispatchKeyEvent', { type: 'keyUp', ...args }, session).catch(
+        () => {},
+      );
     }
   }
 
-  private async focusInput(signal: AbortSignal) {
+  private async focusInput(signal: AbortSignal, session = '') {
     this.check(signal);
-    if (!(await this.ownsFocus())) throw new Error('用户已移开浏览器焦点，已停止输入。');
-    this.guest.focus();
-    const deadline = Date.now() + 1000;
-    // Native focus acknowledgement crosses processes on Windows. Wait for that
-    // acknowledgement without dispatching input or repeatedly stealing focus.
-    while (!this.guest.isFocused()) {
-      this.check(signal);
-      if (!(await this.ownsFocus()) || Date.now() >= deadline)
-        throw new Error('浏览器没有获得输入焦点，已拒绝输入。');
-      await delay(20, undefined, { signal });
-    }
+    // Chromium's document focus is independent of OS/window focus. All input
+    // goes to this debugger target; never call WebContents.focus().
+    await this.send('Emulation.setFocusEmulationEnabled', { enabled: true }, session);
+    this.check(signal);
   }
 
   async execute(
@@ -981,7 +988,8 @@ export class BrowserAutomation {
           if (target.info.tag !== 'input' || target.info.type !== 'file')
             throw new Error('该引用不是文件上传控件。');
           const files = await this.files.pickUpload(check);
-          if (!files.length) data = { canceled: true, uploaded: false };
+          if (!Array.isArray(files)) data = files;
+          else if (!files.length) data = { canceled: true, uploaded: false };
           else {
             // Revalidate the exact element after the user finishes the native dialog.
             await this.resolve(task.ref, false);
@@ -1011,10 +1019,7 @@ export class BrowserAutomation {
       if (action.action === 'read')
         return { data: await this.snapshot(signal, action.offset, action.limit, action.frameId) };
       if (action.action === 'screenshot') {
-        const image = await this.guest.capturePage(undefined, {
-          stayHidden: false,
-          stayAwake: true,
-        });
+        const image = await this.capture();
         this.check(signal);
         const png = image.toPNG();
         if (png.length > browserMaxPngBytes) throw new Error('截图过大，请缩小窗口后重试。');
@@ -1109,7 +1114,7 @@ export class BrowserAutomation {
           Date.now() - shot.created > 120000
         )
           throw new Error('截图已过期，请重新截图后操作。');
-        const image = (await this.guest.capturePage()).toPNG();
+        const image = (await this.capture()).toPNG();
         if (createHash('sha256').update(image).digest('hex') !== shot.hash)
           throw new Error('页面视觉内容已变化，请重新截图后定位。');
         const point = (x: number, y: number) => {
@@ -1205,7 +1210,7 @@ export class BrowserAutomation {
       } else if ('ref' in action && action.ref) {
         const target = await this.resolve(action.ref);
         this.check(signal);
-        await this.focusInput(signal);
+        await this.focusInput(signal, target.ref.session);
         await this.send('DOM.focus', { backendNodeId: target.ref.backend }, target.ref.session);
         if (action.action === 'fill') {
           if (!target.info.editable) throw new Error('该元素不是可编辑输入框或真实编辑器宿主。');
@@ -1250,18 +1255,29 @@ export class BrowserAutomation {
               }
             });
             this.check(signal);
-            if (action.text) {
-              if (target.info.tag !== 'input' && target.info.tag !== 'textarea') {
-                // Preserve explicit newlines without Chromium cloning <p> wrappers
-                // into double-spaced paragraphs in rich editors.
-                const lines = action.text.replace(/\r\n?/g, '\n').split('\n');
-                for (let i = 0; i < lines.length; i++) {
-                  this.check(signal);
-                  if (i) await this.key('Shift+Enter', signal);
-                  if (lines[i]) await this.send('Input.insertText', { text: lines[i] });
+            // Execute Chromium's editing command in the resolved document. Unlike
+            // Electron's IME/Input.insertText path, it does not route via the
+            // foreground RenderWidget's text-input manager. It produces trusted
+            // beforeinput/input events and works in retained, hidden webviews.
+            await this.call(
+              target.objectId,
+              target.ref.session,
+              function (this: HTMLElement, text: string) {
+                const document = this.ownerDocument;
+                const plain =
+                  this instanceof HTMLInputElement || this instanceof HTMLTextAreaElement;
+                if (!text) document.execCommand('delete');
+                else if (plain) document.execCommand('insertText', false, text);
+                else {
+                  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+                  for (let i = 0; i < lines.length; i++) {
+                    if (i) document.execCommand('insertLineBreak');
+                    if (lines[i]) document.execCommand('insertText', false, lines[i]);
+                  }
                 }
-              } else await this.send('Input.insertText', { text: action.text });
-            } else await this.key('Backspace', signal);
+              },
+              [action.text],
+            );
           }
           await this.settle(signal);
           if (action.commit) {
@@ -1336,7 +1352,7 @@ export class BrowserAutomation {
           await this.call(target.objectId, target.ref.session, function (this: HTMLElement) {
             this.focus();
           });
-          await this.key(action.key, signal);
+          await this.key(action.key, signal, target.ref.session);
           verified = { inputDispatched: true };
         }
       } else throw new Error('该操作应由标签管理器处理。');

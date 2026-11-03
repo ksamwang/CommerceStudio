@@ -9,6 +9,16 @@ const { contextBridge, ipcRenderer } = electron;
 
 if (process.isMainFrame) {
   contextBridge.exposeInMainWorld('commerceBrowserNavigation', {
+    pendingFiles: () => ipcRenderer.invoke('commerce:browser:pending-files'),
+    chooseFiles: (id, accept) =>
+      ipcRenderer.invoke('commerce:browser:choose-files', { id, accept }),
+    onFilesChanged: (listener) => {
+      const receive = () => listener();
+      ipcRenderer.on('commerce:browser:files-changed', receive);
+      return () => {
+        ipcRenderer.removeListener('commerce:browser:files-changed', receive);
+      };
+    },
     external: (command) => ipcRenderer.invoke('commerce:browser:external', command),
     observe: (request) => ipcRenderer.invoke('commerce:browser:observe', request),
     execute: (request) => ipcRenderer.invoke('commerce:browser:execute', request),

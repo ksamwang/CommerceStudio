@@ -19,7 +19,7 @@ export class BrowserController extends TypertRemoteService {
         defineTool({
           name: 'browser_open',
           description:
-            'Open a URL in a new tab in this conversation’s selected browser executor (embedded right sidebar by default, or a user browser selected with browser_use). Waits for actual page loading. Use browser_tabs/read to observe, then browser tools to interact. Never substitute shell or external HTTP fetching. Failure/cancellation must not be reported as success or automatically retried.',
+            'Open a URL in a new background task tab without activating tabs or windows in this conversation’s selected browser executor (embedded right sidebar by default, or a user browser selected with browser_use). Waits for actual page loading. Call browser_focus only when the user asks to see the page, never as preparation for automation. Use browser_tabs/read to observe, then browser tools to interact. Never substitute shell or external HTTP fetching. Failure/cancellation must not be reported as success or automatically retried.',
           parameters: {
             url: {
               type: 'string',

@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import type { DesktopSelection } from '@commerce/contracts';
 import { DesktopBrowserGuests } from './browser-guests.js';
+import { BrowserFiles } from './browser-files.js';
 import { ExtensionBrowser } from './extension-browser.js';
 
 const require = createRequire(import.meta.url);
@@ -295,6 +296,10 @@ function registerDesktopIpc(browser: DesktopBrowserGuests) {
   handle('commerce:browser:observe', (request) => browser.observe(window!.webContents, request));
   handle('commerce:browser:execute', (request) => browser.execute(window!.webContents, request));
   handle('commerce:browser:external', (request) => externalBrowser!.dispatch(request));
+  handle('commerce:browser:pending-files', () => BrowserFiles.pending(window!.webContents));
+  handle('commerce:browser:choose-files', (request) =>
+    BrowserFiles.choose(window!.webContents, request),
+  );
   handle('commerce:browser:describe', (leases) => browser.describe(window!.webContents, leases));
   handle('commerce:browser:takeover', (request) => browser.takeover(window!.webContents, request));
   handle('commerce:browser:cancel-observation', (id) => {
@@ -356,6 +361,7 @@ export const desktopReady = !primaryInstance
             contextIsolation: true,
             sandbox: true,
             webviewTag: true,
+            backgroundThrottling: false,
           },
         });
         window.removeMenu();

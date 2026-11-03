@@ -263,7 +263,7 @@ export const browserDevtoolsDescriptions: Record<BrowserDevtoolsAction['action']
   emulate:
     'Inspect/set/reset viewport, mobile mode, scale, offline/latency/bandwidth, CPU rate, user agent, locale, timezone or color scheme. width and height must be paired. Changes apply to this tab until reset/closed.',
   upload:
-    'Open a native multi-file picker and upload only files the user selects to a fresh observed file-input ref. No arbitrary filesystem paths are accepted. Cancelled pickers never upload.',
+    'Request files through a nonmodal conversation-header entry. Returns requiresUserAction until the user clicks and chooses files; then re-read the target input and call again to upload only the selected files. Never opens a system dialog automatically. No arbitrary filesystem paths are accepted. Cancelled pickers never upload.',
   downloads:
-    'configure asks the user to choose a download directory for this tab; list observes progress, cancel stops an observed downloadId, reveal shows a completed download in the OS; disable blocks new downloads. Never accepts an arbitrary path or opens downloaded executables.',
+    'configure requests a download directory through the conversation header; only the user’s click opens a picker. After selection, list observes the enabled directory; list observes progress, cancel stops an observed downloadId, reveal explicitly opens the OS location of a completed download only when the user requests it; disable blocks new downloads. Never accepts an arbitrary path or opens downloaded executables.',
 };

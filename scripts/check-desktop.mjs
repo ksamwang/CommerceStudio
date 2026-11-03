@@ -12,6 +12,8 @@ if (process.argv.includes('--browser-media')) process.env.COMMERCE_SMOKE_FOCUS =
 if (process.argv.includes('--browser-forms')) process.env.COMMERCE_SMOKE_FOCUS = 'browser-forms';
 if (process.argv.includes('--browser-runtime'))
   process.env.COMMERCE_SMOKE_FOCUS = 'browser-runtime';
+if (process.argv.includes('--browser-background'))
+  process.env.COMMERCE_SMOKE_FOCUS = 'browser-background';
 const require = createRequire(new URL('../apps/desktop/package.json', import.meta.url));
 const temporary = await mkdtemp(join(tmpdir(), 'commerce-desktop-smoke-'));
 const directory = join(temporary, 'files');

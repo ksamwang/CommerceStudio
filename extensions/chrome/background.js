@@ -98,7 +98,7 @@ async function run(op, args) {
     if (!tab) throw new Error('标签已关闭。');
     return tab;
   }
-  if (op === 'open') return chrome.tabs.create({ url: args.url, active: true });
+  if (op === 'open') return chrome.tabs.create({ url: args.url, active: false });
   if (op === 'close') {
     await chrome.tabs.remove(tabId);
     return {};

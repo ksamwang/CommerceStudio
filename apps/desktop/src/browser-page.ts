@@ -15,8 +15,6 @@ export interface BrowserPage {
   getOSProcessId(): number | undefined;
   isDestroyed(): boolean;
   isLoadingMainFrame(): boolean;
-  focus(): void;
-  isFocused(): boolean;
   stop(): void;
   loadURL(url: string): Promise<unknown>;
   reload(): void | Promise<unknown>;

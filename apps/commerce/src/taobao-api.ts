@@ -94,7 +94,6 @@ export class TaobaoApi {
     }
     const tab = find(tabs);
     if (!tab?.tabId) throw new Error('未找到目标淘宝页面；请检查登录或重定向。');
-    await this.action({ action: 'focus', tabId: tab.tabId });
     for (let n = 0; n < 20; n++) {
       const ready = await this.call(tab.tabId, 'ready', {});
       if (ready.ready && ready.origin === target.origin) return tab.tabId;
@@ -103,7 +102,6 @@ export class TaobaoApi {
     throw new Error('淘宝页面 SDK 未就绪，请完成登录后继续。');
   }
   async call<T = any>(tabId: string, op: string, input: object): Promise<T> {
-    await this.action({ action: 'focus', tabId });
     this.touched.add(tabId);
     const response = await this.action({
       action: 'evaluate',

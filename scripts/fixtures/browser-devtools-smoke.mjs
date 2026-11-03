@@ -1,3 +1,4 @@
+import { chooseBrowserFiles } from './browser-file-choice.mjs';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -5,7 +6,7 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 
 /** Real Harness tools -> authenticated stream -> Electron DevTools domains. No model or external site. */
-export async function checkBrowserDevtools(window, request, { selectPaths }) {
+export async function checkBrowserDevtools(window, request, { selectPaths, screenshot }) {
   const sockets = new Set();
   const server = createServer(async (req, res) => {
     if (req.url === '/api') {
@@ -128,7 +129,7 @@ export async function checkBrowserDevtools(window, request, { selectPaths }) {
   };
   try {
     assert.equal((await request('open', { sessionId, url: base })).isError, false);
-    tabId = (await call('browser_tabs')).tabs.find((tab) => tab.active).tabId;
+    tabId = (await call('browser_tabs')).tabs.find((tab) => tab.selected).tabId;
     const caps = await tool('browser_capabilities');
     assert(caps.domains.includes('network') && caps.domains.includes('debugger'));
     await tool('browser_network', { op: 'start' });
@@ -388,6 +389,10 @@ export async function checkBrowserDevtools(window, request, { selectPaths }) {
     state = await read();
     ref = state.elements.find((el) => el.type === 'file' && el.ref).ref;
     selectPaths([join(process.env.COMMERCE_SMOKE_DIRECTORY, 'sample.txt')]);
+    const uploadRequest = await tool('browser_upload', { ref });
+    await chooseBrowserFiles(window, uploadRequest, { screenshot });
+    state = await read();
+    ref = state.elements.find((el) => el.type === 'file' && el.ref).ref;
     const upload = await tool('browser_upload', { ref });
     assert(upload.uploaded && upload.files[0].name === 'sample.txt');
     assert(!JSON.stringify(upload).includes(process.env.COMMERCE_SMOKE_DIRECTORY));
@@ -396,10 +401,16 @@ export async function checkBrowserDevtools(window, request, { selectPaths }) {
     const hiddenUpload = uploadTree.items.find((node) => node.attributes.includes('hidden-upload'));
     assert(hiddenUpload.ref && !hiddenUpload.visible);
     selectPaths([join(process.env.COMMERCE_SMOKE_DIRECTORY, 'sample.txt')]);
-    assert((await tool('browser_upload', { ref: hiddenUpload.ref })).uploaded);
+    await chooseBrowserFiles(window, await tool('browser_upload', { ref: hiddenUpload.ref }));
+    const newUploadTree = await tool('browser_dom', { op: 'tree', depth: 4, limit: 100 });
+    const newHiddenUpload = newUploadTree.items.find((node) =>
+      node.attributes.includes('hidden-upload'),
+    );
+    assert((await tool('browser_upload', { ref: newHiddenUpload.ref })).uploaded);
     await tool('browser_wait', { text: 'Hidden upload sample.txt' });
     selectPaths([process.env.COMMERCE_SMOKE_DIRECTORY]);
-    assert((await tool('browser_downloads', { op: 'configure' })).enabled);
+    await chooseBrowserFiles(window, await tool('browser_downloads', { op: 'configure' }));
+    assert((await tool('browser_downloads', { op: 'list' })).enabled);
     await click('Download file');
     let downloads;
     await wait(async () => {
@@ -448,6 +459,7 @@ export async function checkBrowserDevtools(window, request, { selectPaths }) {
       'Pause before takeover',
     );
     const toggleTakeover = async () => {
+      await tool('browser_focus');
       await window.webContents.executeJavaScript(
         `document.querySelector('[data-sidebar-right-tab="'+${JSON.stringify(tabId)}+'"]').dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,clientX:1000,clientY:25}))`,
       );

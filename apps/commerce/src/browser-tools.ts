@@ -21,7 +21,8 @@ const tab = {
 const optionalTab = {
   tabId: {
     type: 'string',
-    description: 'Tab ID; omitted means the currently selected browser tab.',
+    description:
+      'Tab ID; omitted means this conversation’s last task target, independent of the user’s active tab. Specify observed IDs when switching task targets.',
   },
 } as const;
 const target = {
@@ -78,7 +79,7 @@ const definitions: {
   {
     action: 'tabs',
     description:
-      'List browser tabs, URLs, titles, active tab and manual takeover status in this conversation.',
+      'List browser tabs, URLs, titles, user-active tab, selected task target and manual takeover status in this conversation.',
     parameters: {},
   },
   {
@@ -95,7 +96,7 @@ const definitions: {
   {
     action: 'screenshot',
     description:
-      'Capture the currently visible browser viewport as a durable image attachment. Use for visual inspection; text-only models should use browser_read.',
+      'Capture the target page viewport in the background without switching tabs or windows as a durable image attachment. Use for visual inspection; text-only models should use browser_read.',
     parameters: optionalTab,
   },
   {
@@ -115,19 +116,21 @@ const definitions: {
   },
   {
     action: 'focus',
-    description: 'Show and select an existing browser tab in this conversation.',
+    description:
+      'Show and select an existing browser tab only when the user asks to see it. This is an explicit presentation action and can activate the browser window. Never use it as a prerequisite for reading, input, screenshots or other background automation.',
     parameters: tab,
   },
   { action: 'close', description: 'Close the selected browser tab.', parameters: tab },
   {
     action: 'navigate',
     description:
-      'Navigate an existing selected tab to a complete HTTP(S) URL and wait for actual loading.',
+      'Navigate the specified task tab in the background to a complete HTTP(S) URL and wait for actual loading.',
     parameters: { ...tab, url: { type: 'string', required: true } },
   },
   {
     action: 'history',
-    description: 'Go back, go forward, or reload the selected tab and observe the resulting page.',
+    description:
+      'Go back, go forward, or reload the specified task tab in the background and observe the resulting page.',
     parameters: {
       ...tab,
       direction: { type: 'string', required: true, enum: ['back', 'forward', 'reload'] },
@@ -151,7 +154,7 @@ const definitions: {
   {
     action: 'fill',
     description:
-      'Replace an observed input, textarea or the actual contenteditable editor host, including inside iframes. Uses native typing; by default blur to commit and verify the retained value and field validity. commit=false leaves focus for continued editing and does not confirm commitment. A preview or helper textarea is not proof of application acceptance; verify required fields and site status before submitting. Never invent credentials.',
+      'Replace an observed input, textarea or the actual contenteditable editor host, including inside iframes. Uses Chromium editing in the target document without OS focus or clipboard; by default blur to commit and verify the retained value and field validity. commit=false leaves focus for continued editing and does not confirm commitment. A preview or helper textarea is not proof of application acceptance; verify required fields and site status before submitting. Never invent credentials.',
     parameters: {
       ...target,
       text: { type: 'string', required: true },

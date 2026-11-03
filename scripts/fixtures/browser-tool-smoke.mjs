@@ -7,7 +7,9 @@ export async function checkBrowserTool(window, request, { screenshot }) {
   const counts = new Map();
   const server = createServer((req, res) => {
     counts.set(req.url, (counts.get(req.url) ?? 0) + 1);
-    if (req.url === '/slow' || req.url === '/close') return;
+    if (req.url === '/close') return;
+    if (req.url === '/slow')
+      return setTimeout(() => res.end('<title>Background loaded</title>'), 500);
     if (req.url === '/network-error') return res.destroy();
     if (req.url === '/redirect') {
       res.writeHead(302, { location: '/opened' });
@@ -90,19 +92,19 @@ export async function checkBrowserTool(window, request, { screenshot }) {
     await evaluate(
       '[...document.querySelectorAll("nav button")].find(b=>b.getAttribute("aria-label")==="工作台" || b.textContent.includes("工作台"))?.click()',
     );
-    const disconnected = await slow;
-    assert.equal(disconnected.isError, true, 'Switching away must fail the original request.');
-    await wait(
-      async () => (await request('status')).connected.length === 0,
-      'Old session control stream must detach.',
+    const background = await slow;
+    assert.equal(background.isError, false, 'Switching away must preserve the original request.');
+    assert(
+      (await request('status')).connected.includes(sessionId),
+      'Retained session keeps its control stream.',
     );
     const offscreen = await request('open', { sessionId, url: base + '/offscreen' });
-    assert.equal(offscreen.isError, true);
     assert.equal(
-      counts.has('/offscreen'),
-      false,
-      'Offscreen sessions must not open in another session.',
+      offscreen.isError,
+      true,
+      'Unshown embedded sessions do not create unmounted tabs or switch the user conversation.',
     );
+    assert.equal(counts.has('/offscreen'), false);
     assert.equal(counts.get('/slow'), 1, 'Interrupted commands must never be retried.');
     await evaluate('document.querySelector(".commerce-assistant button").click()');
     await wait(

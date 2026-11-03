@@ -1,3 +1,4 @@
+import { flushSync } from 'react-dom';
 import type { Context } from '@deepseek-ai/cordis';
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-right/client';
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar-browser/client';
@@ -15,8 +16,14 @@ declare global {
   }
 }
 
+function browserView(sessionId: string, tabId: string) {
+  return document.querySelector(
+    `[data-sidebar-right-session="${CSS.escape(sessionId)}"] [data-sidebar-right-tab="${CSS.escape(tabId)}"] webview`,
+  );
+}
+
 /** Resolve the exact Harness tab's native lease; never inspect site content. */
-function newBrowserLease(tabId: string, signal: AbortSignal): Promise<string> {
+function newBrowserLease(sessionId: string, tabId: string, signal: AbortSignal): Promise<string> {
   return new Promise((resolve, reject) => {
     const finish = (lease?: string, error?: Error) => {
       observer.disconnect();
@@ -27,9 +34,7 @@ function newBrowserLease(tabId: string, signal: AbortSignal): Promise<string> {
     const abort = () => finish(undefined, new Error('打开浏览器已取消。'));
     const check = () => {
       if (signal.aborted) return abort();
-      const view = document.querySelector(
-        `[data-sidebar-right-tab="${CSS.escape(tabId)}"] webview`,
-      );
+      const view = browserView(sessionId, tabId);
       const lease = view?.getAttribute('name');
       if (lease) finish(lease);
     };
@@ -48,22 +53,24 @@ function newBrowserLease(tabId: string, signal: AbortSignal): Promise<string> {
 export function mountBrowserCommands(ctx: Context): void {
   const bridge = window.commerceBrowserNavigation;
   if (!bridge) throw new Error('浏览器控制需要 CommerceStudio 桌面宿主。');
-  let disposeCurrent = () => {};
+  const sessions = new Map<string, () => void>();
+  const targets = new Map<string, string>();
   let disposed = false;
   const paused = new Set<string>();
   const listeners = new Set<() => void>();
-  const viewFor = (tabId: string) =>
-    document.querySelector(`[data-sidebar-right-tab="${CSS.escape(tabId)}"] webview`);
+  const pauseKey = (sessionId: string, tabId: string) => `${sessionId}:${tabId}`;
+  const viewFor = (tabId: string) => {
+    const session = ctx.sidebarRight.mounted.getSnapshot();
+    return session ? browserView(session, tabId) : null;
+  };
   ctx.effect(() =>
     bridge.onTakeover((state) => {
-      const session = ctx.sidebarRight.mounted.getSnapshot();
-      if (!session) return;
-      const tab = ctx.sidebarRight
-        .tabsIn(session)
-        .find((tab) => viewFor(tab.id)?.getAttribute('name') === state.lease);
-      if (!tab) return;
-      if (state.paused) paused.add(tab.id);
-      else paused.delete(tab.id);
+      for (const item of ctx.sidebarRight.openTabs.getSnapshot()) {
+        if (browserView(item.sessionId, item.tabId)?.getAttribute('name') !== state.lease) continue;
+        const key = pauseKey(item.sessionId, item.tabId);
+        if (state.paused) paused.add(key);
+        else paused.delete(key);
+      }
       for (const listener of listeners) listener();
     }),
   );
@@ -74,24 +81,24 @@ export function mountBrowserCommands(ctx: Context): void {
         listeners.delete(listener);
       };
     },
-    paused: (id) => paused.has(id),
+    paused: (id) => paused.has(pauseKey(ctx.sidebarRight.mounted.getSnapshot() ?? '', id)),
     async takeover(id, value) {
       const lease = viewFor(id)?.getAttribute('name');
       if (!lease) throw new Error('浏览器尚未加载。');
       await bridge.takeover(lease, value);
-      if (value) paused.add(id);
-      else paused.delete(id);
+      const key = pauseKey(ctx.sidebarRight.mounted.getSnapshot() ?? '', id);
+      if (value) paused.add(key);
+      else paused.delete(key);
       for (const listener of listeners) listener();
     },
   });
   const update = () => {
-    disposeCurrent();
     const sessionId = ctx.sidebarRight.mounted.getSnapshot();
-    if (!sessionId || disposed) return;
+    if (!sessionId || disposed || sessions.has(sessionId)) return;
     const lifetime = new AbortController();
     let stream: ReturnType<typeof ctx.remote.commerceBrowser.connect> | undefined;
     const active = new Map<string, AbortController>();
-    disposeCurrent = () => {
+    sessions.set(sessionId, () => {
       lifetime.abort();
       stream?.dispose();
       for (const [id, abort] of active) {
@@ -99,7 +106,7 @@ export function mountBrowserCommands(ctx: Context): void {
         void bridge.cancel(id).catch(() => {});
       }
       active.clear();
-    };
+    });
     const open = async (
       command: Extract<BrowserCommand, { kind: 'open' | 'execute' }>,
       reply: (item: BrowserReply) => void,
@@ -118,13 +125,10 @@ export function mountBrowserCommands(ctx: Context): void {
       };
       signal.addEventListener('abort', cancel, { once: true });
       try {
-        if (command.sessionId !== sessionId || ctx.sidebarRight.mounted.getSnapshot() !== sessionId)
-          throw new Error('发起指令的会话已切换。');
+        if (command.sessionId !== sessionId) throw new Error('浏览器指令的会话不匹配。');
         const external = await bridge.external(command);
         signal.throwIfAborted();
         if (external.handled) {
-          if (ctx.sidebarRight.mounted.getSnapshot() !== sessionId)
-            throw new Error('用户已切换会话，操作结果待确认。');
           reply({ id: command.id, result: external.result });
           return;
         }
@@ -136,7 +140,7 @@ export function mountBrowserCommands(ctx: Context): void {
           if (action.action === 'tabs') {
             const metadata = tabs.map((tab) => ({
               tab,
-              lease: viewFor(tab.id)?.getAttribute('name'),
+              lease: browserView(sessionId, tab.id)?.getAttribute('name'),
             }));
             const states = await bridge.describe(
               metadata.flatMap((item) => (item.lease ? [item.lease] : [])),
@@ -146,12 +150,15 @@ export function mountBrowserCommands(ctx: Context): void {
               id: command.id,
               result: {
                 status: 'ok',
-                tabId: ctx.sidebarRight.active()?.id ?? 'none',
+                tabId: targets.get(sessionId) ?? 'none',
                 data: JSON.stringify({
                   tabs: metadata.map(({ tab, lease }) => ({
                     tabId: tab.id,
-                    active: ctx.sidebarRight.active()?.id === tab.id,
-                    paused: paused.has(tab.id),
+                    active:
+                      ctx.sidebarRight.mounted.getSnapshot() === sessionId &&
+                      ctx.sidebarRight.active()?.id === tab.id,
+                    selected: targets.get(sessionId) === tab.id,
+                    paused: paused.has(pauseKey(sessionId, tab.id)),
                     ...states.find((state) => state.lease === lease),
                     lease: undefined,
                   })),
@@ -160,11 +167,14 @@ export function mountBrowserCommands(ctx: Context): void {
             });
             return;
           }
-          const tabId = action.tabId ?? ctx.sidebarRight.active()?.id;
+          const tabId = action.tabId ?? targets.get(sessionId) ?? tabs[0]?.id;
           const tab = tabs.find((tab) => tab.id === tabId);
           if (!tab)
             throw new Error('找不到该会话的浏览器标签，请先 browser_tabs 或 browser_open。');
+          targets.set(sessionId, tab.id);
           if (action.action === 'focus') {
+            if (ctx.sidebarRight.mounted.getSnapshot() !== sessionId)
+              throw new Error('请先回到该会话再展示浏览器；后台操作无需 browser_focus。');
             ctx.sidebarRight.focus(tab.id);
             if (!ctx.sidebarRight.isExpanded()) ctx.sidebarRight.toggleExpanded();
             if (ctx.sidebarRight.active()?.id !== tab.id) throw new Error('标签未能切换。');
@@ -178,18 +188,15 @@ export function mountBrowserCommands(ctx: Context): void {
             });
             return;
           }
-          if (paused.has(tab.id))
+          if (paused.has(pauseKey(sessionId, tab.id)))
             throw new Error('用户已接管该浏览器，请等待用户通过标签菜单恢复 Agent 操作。');
-          if (ctx.sidebarRight.active()?.id !== tab.id)
-            throw new Error('目标不是当前标签，请先 browser_focus。');
-          if (!ctx.sidebarRight.isExpanded()) ctx.sidebarRight.toggleExpanded();
           if (action.action === 'close') {
-            ctx.sidebarRight.close(tab.id);
+            ctx.sidebarRight.closeIn(sessionId, tab.id);
             while (ctx.sidebarRight.tabsIn(sessionId).some((item) => item.id === tab.id)) {
               signal.throwIfAborted();
               await new Promise((resolve) => setTimeout(resolve, 50));
             }
-            paused.delete(tab.id);
+            paused.delete(pauseKey(sessionId, tab.id));
             reply({
               id: command.id,
               result: {
@@ -202,17 +209,12 @@ export function mountBrowserCommands(ctx: Context): void {
             });
             return;
           }
-          const lease = await newBrowserLease(tab.id, signal);
-          (viewFor(tab.id) as HTMLElement | null)?.focus();
+          const lease = await newBrowserLease(sessionId, tab.id, signal);
           const guard = new MutationObserver(() => {
-            if (
-              ctx.sidebarRight.mounted.getSnapshot() !== sessionId ||
-              ctx.sidebarRight.active()?.id !== tab.id ||
-              !ctx.sidebarRight.isExpanded()
-            )
+            if (!ctx.sidebarRight.tabsIn(sessionId).some((item) => item.id === tab.id))
               controller.abort();
           });
-          guard.observe(document.body, { childList: true, subtree: true, attributes: true });
+          guard.observe(document.body, { childList: true, subtree: true });
           try {
             const result = await bridge.execute({
               id: command.id,
@@ -220,12 +222,6 @@ export function mountBrowserCommands(ctx: Context): void {
               action: { ...action, tabId: tab.id },
             });
             signal.throwIfAborted();
-            if (
-              ctx.sidebarRight.mounted.getSnapshot() !== sessionId ||
-              ctx.sidebarRight.active()?.id !== tab.id ||
-              !ctx.sidebarRight.isExpanded()
-            )
-              throw new Error('用户切换了会话或标签，操作结果无法确认。');
             reply({ id: command.id, result: { ...result, tabId: tab.id } });
           } finally {
             guard.disconnect();
@@ -233,20 +229,36 @@ export function mountBrowserCommands(ctx: Context): void {
           return;
         }
         const url = browserUrl(command.url, window.location.origin);
-        ctx.sidebarRight.openTab('browser', { params: { url }, revealIfOpened: false });
-        const tab = ctx.sidebarRight.active();
-        if (!tab || tab.kind !== 'browser' || !ctx.sidebarRight.isExpanded())
-          throw new Error('浏览器标签未能打开。');
-        const lease = await newBrowserLease(tab.id, signal);
+        if (ctx.sidebarRight.mounted.getSnapshot() !== sessionId)
+          throw new Error(
+            '内置浏览器新建标签需要该会话处于打开状态；已有页面可继续后台操作。也可以通过 browser_use 使用 Chrome/Edge 执行端后台新建标签。',
+          );
+        const before = new Set(ctx.sidebarRight.tabsIn(sessionId).map((tab) => tab.id));
+        const onScreen = ctx.sidebarRight.mounted.getSnapshot() === sessionId;
+        const previous = onScreen ? ctx.sidebarRight.active()?.id : undefined;
+        const expanded = onScreen && ctx.sidebarRight.isExpanded();
+        // Public Harness navigation commits synchronously. Restore presentation
+        // in the same turn, before React paints; no webview/window focus calls.
+        flushSync(() =>
+          ctx.sidebarRight.openTabIn(sessionId, 'browser', {
+            params: { url },
+            revealIfOpened: false,
+          }),
+        );
+        const tab = ctx.sidebarRight
+          .tabsIn(sessionId)
+          .find((item) => !before.has(item.id) && item.kind === 'browser');
+        if (onScreen)
+          flushSync(() => {
+            if (previous) ctx.sidebarRight.focus(previous);
+            if (!expanded && ctx.sidebarRight.isExpanded()) ctx.sidebarRight.toggleExpanded();
+          });
+        if (!tab) throw new Error('浏览器标签未能打开。');
+        targets.set(sessionId, tab.id);
+        const lease = await newBrowserLease(sessionId, tab.id, signal);
         signal.throwIfAborted();
         const result = await bridge.observe({ id: command.id, lease, url });
         signal.throwIfAborted();
-        if (
-          ctx.sidebarRight.mounted.getSnapshot() !== sessionId ||
-          ctx.sidebarRight.active()?.id !== tab.id ||
-          !ctx.sidebarRight.isExpanded()
-        )
-          throw new Error('浏览器所在会话或标签已切换，无法确认页面仍在右侧显示。');
         reply({ id: command.id, result });
       } catch (error) {
         if (!lifetime.signal.aborted && !connection.aborted)
@@ -323,7 +335,8 @@ export function mountBrowserCommands(ctx: Context): void {
     return () => {
       disposed = true;
       unsubscribe();
-      disposeCurrent();
+      for (const dispose of sessions.values()) dispose();
+      sessions.clear();
     };
   });
 }

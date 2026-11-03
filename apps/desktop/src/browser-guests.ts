@@ -103,6 +103,7 @@ export class DesktopBrowserGuests {
         if (key !== 'disablePopups') Reflect.deleteProperty(preferences, key);
       Object.assign(preferences, {
         partition: lease.partition,
+        backgroundThrottling: false,
         nodeIntegration: false,
         nodeIntegrationInWorker: false,
         nodeIntegrationInSubFrames: false,
@@ -124,12 +125,6 @@ export class DesktopBrowserGuests {
       const automation = new BrowserAutomation(
         guest,
         (url) => this.allowedNavigation(url),
-        async () => {
-          if (owner.isDestroyed() || !attachedLease) return false;
-          return owner.executeJavaScript(
-            `document.activeElement?.tagName === 'WEBVIEW' && document.activeElement?.getAttribute('name') === ${JSON.stringify(attachedLease)}`,
-          );
-        },
         (paused) => {
           if (attachedLease && !owner.isDestroyed())
             owner.send('commerce:browser:takeover-changed', { lease: attachedLease, paused });

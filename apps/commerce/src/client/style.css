@@ -417,3 +417,62 @@
 .commerce-soutu-preview-copy p:last-child {
   margin-bottom: 0;
 }
+
+.commerce-browser-file-requests {
+  position: relative;
+  font: var(--dsw-font-xxs-12);
+  color: var(--dsw-alias-label-secondary);
+}
+.commerce-browser-file-requests summary {
+  cursor: pointer;
+  padding: 6px 8px;
+}
+.commerce-browser-file-popover {
+  position: absolute;
+  z-index: 100;
+  top: 100%;
+  right: 0;
+  width: 300px;
+  padding: 16px;
+  border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: var(--dsw-radius-md);
+  background: var(--dsw-alias-bg-layer-1);
+  box-shadow: 0 8px 24px #0002;
+}
+.commerce-browser-file-popover > div {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.commerce-browser-file-popover small {
+  overflow-wrap: anywhere;
+  color: var(--dsw-alias-label-tertiary);
+}
+
+/* Keep the existing Harness guest composited at its pane size. display:none,
+   visibility:hidden and moving it outside the window prevent Electron capture.
+   Opacity plus inert/pointer-events hide the task without stealing presentation. */
+[data-dockkit-host][hidden]:has(webview[data-sidebar-browser-frame]) {
+  display: flex !important;
+  position: absolute !important;
+  inset: 0 !important;
+  opacity: 0;
+  visibility: visible !important;
+  transform: none !important;
+  pointer-events: none;
+}
+[data-sidebar-right-panel]:not([data-sidebar-right-open])
+  [data-dockkit-host]:has(webview[data-sidebar-browser-frame]) {
+  opacity: 0;
+  visibility: visible !important;
+  transform: none !important;
+  pointer-events: none;
+}
+[data-sidebar-right-session][hidden]:has(webview[data-sidebar-browser-frame]) {
+  display: contents !important;
+}
+[data-sidebar-right-session][hidden]
+  [data-sidebar-right-panel]:has(webview[data-sidebar-browser-frame]) {
+  opacity: 0;
+  pointer-events: none;
+}

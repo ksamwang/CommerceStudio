@@ -88,7 +88,6 @@ export async function checkBrowserMedia(request, sessionId) {
     const opened = await request('open', { sessionId, url: base });
     assert.equal(opened.isError, false, JSON.stringify(opened));
     tabId = (await tool('browser_read')).value.tabId;
-    await tool('browser_focus', { tabId });
     const image = await tool('browser_image', {
       tabId,
       url: `http://127.0.0.1:${cdn.address().port}/product.png`,
@@ -104,7 +103,6 @@ export async function checkBrowserMedia(request, sessionId) {
       'Durable original file ownership survives session replay',
     );
     await request('media-remember', { sessionId, content: image.content });
-    await tool('browser_focus', { tabId });
     await tool('browser_upload_attachment', {
       tabId,
       ref: await freshInput(),
@@ -142,7 +140,6 @@ export async function checkBrowserMedia(request, sessionId) {
     assert.equal(job.status, 'completed', JSON.stringify(job));
     assert.equal(editCalls, 1);
     // Supplying the display preview ID must resolve to exact generated-original bytes.
-    await tool('browser_focus', { tabId });
     const ref = await freshInput();
     await tool('browser_upload_attachment', {
       tabId,

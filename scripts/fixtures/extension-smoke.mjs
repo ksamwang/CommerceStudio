@@ -1,3 +1,4 @@
+import { chooseBrowserFiles } from './browser-file-choice.mjs';
 import assert from 'node:assert/strict';
 import { app, dialog } from 'electron';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
@@ -213,14 +214,23 @@ void import('../../apps/desktop/dist/main.js')
         connection.connectionId,
       );
       await tool('browser_use', { connectionId: connection.connectionId });
-      const tabs = await tool('browser_tabs');
+      let tabs = await tool('browser_tabs');
       const existing = tabs.tabs.find((tab) => tab.url === base + '/');
       assert(existing, 'Discover pre-existing user Chrome tabs');
-      const tabId = existing.tabId;
-      await tool('browser_focus', { tabId });
+      const beforeOpen = tabs.tabs.filter((tab) => tab.active).map((tab) => tab.browserTabId);
+      const backgroundOpen = await request('open', { sessionId, url: base + '/background-task' });
+      assert.equal(backgroundOpen.isError, false, JSON.stringify(backgroundOpen));
+      tabs = await tool('browser_tabs');
+      const task = tabs.tabs.find((tab) => tab.selected);
+      assert(task && !task.active, 'Task opens in an inactive tab');
+      assert.deepEqual(
+        tabs.tabs.filter((tab) => tab.active).map((tab) => tab.browserTabId),
+        beforeOpen,
+        'Task open preserves user tabs',
+      );
+      const tabId = task.tabId;
       const mediaChecks = await checkBrowserMedia(request, sessionId);
-      await tool('browser_focus', { tabId });
-      let state = await tool('browser_read');
+      let state = await tool('browser_read', { tabId });
       assert(state.elements.some((item) => item.name === 'Existing user browser page'));
       const email = state.elements.find((item) => item.name === 'Email' && item.ref).ref;
       state = await tool('browser_fill', { tabId, ref: email, text: 'user-browser@example.com' });
@@ -246,6 +256,12 @@ void import('../../apps/desktop/dist/main.js')
           .ref,
         text: 'Shadow value',
       });
+      state = await tool('browser_read', { tabId });
+      const uploadRequest = await tool('browser_upload', {
+        tabId,
+        ref: state.elements.find((item) => item.tag === 'input' && item.type === 'file').ref,
+      });
+      await chooseBrowserFiles(window, uploadRequest);
       state = await tool('browser_read', { tabId });
       const uploaded = await tool('browser_upload', {
         tabId,
@@ -329,6 +345,13 @@ void import('../../apps/desktop/dist/main.js')
         limit: 40000,
       });
       assert.equal(page.nextOffset, null);
+      assert.deepEqual(
+        (await tool('browser_tabs')).tabs
+          .filter((tab) => tab.active)
+          .map((tab) => tab.browserTabId),
+        beforeOpen,
+        'Background reads, input, screenshots and uploads preserve user active tabs',
+      );
       const opened = await request('open', { sessionId, url: base + '/second' });
       assert(!opened.isError);
       assert.equal((await tool('browser_tabs')).tabs.length, tabs.tabs.length + 1);

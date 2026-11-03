@@ -99,7 +99,7 @@ export class BrowserBroker {
     const endpoint = this.endpoints.get(sessionId);
     if (!endpoint)
       throw new Error('发起指令的会话当前未连接桌面浏览器，请在桌面打开该会话后重试。');
-    if (endpoint.pending) throw new Error('当前会话已有打开浏览器的操作正在进行。');
+    if (endpoint.pending) throw new Error('当前会话已有浏览器操作正在进行。');
     const id = randomUUID();
     const removeQueuedOpen = () => {
       const queued = endpoint.queue.findIndex(

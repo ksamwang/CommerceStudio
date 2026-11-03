@@ -12,6 +12,7 @@ import { checkBrowser } from './browser-smoke.mjs';
 import { checkBrowserTool } from './browser-tool-smoke.mjs';
 import { checkBrowserAutomation } from './browser-automation-smoke.mjs';
 import { checkBrowserDevtools } from './browser-devtools-smoke.mjs';
+import { checkBrowserBackground } from './browser-background-smoke.mjs';
 import { checkBrowserRuntime } from './browser-runtime-smoke.mjs';
 import { checkBrowserMedia } from './browser-media-smoke.mjs';
 import { checkBrowserForms } from './browser-form-smoke.mjs';
@@ -131,9 +132,13 @@ void import('../../apps/desktop/dist/main.js')
       join(process.env.COMMERCE_DOCUMENTS_DIR, 'CommerceStudio', 'default-workspace'),
     );
     if (
-      ['skills', 'browser-media', 'browser-forms', 'browser-runtime'].includes(
-        process.env.COMMERCE_SMOKE_FOCUS,
-      )
+      [
+        'skills',
+        'browser-media',
+        'browser-forms',
+        'browser-runtime',
+        'browser-background',
+      ].includes(process.env.COMMERCE_SMOKE_FOCUS)
     ) {
       await evaluate('document.querySelector(".commerce-assistant button").click()');
       await waitFor('Boolean(document.querySelector("[contenteditable=true]"))', 'Conversation');
@@ -143,23 +148,25 @@ void import('../../apps/desktop/dist/main.js')
         await delay(100);
       }
       const checks =
-        process.env.COMMERCE_SMOKE_FOCUS === 'browser-runtime'
-          ? await checkBrowserRuntime(window, requestBrowserTool)
-          : ['browser-media', 'browser-forms'].includes(process.env.COMMERCE_SMOKE_FOCUS)
-            ? await (
-                process.env.COMMERCE_SMOKE_FOCUS === 'browser-forms'
-                  ? checkBrowserForms
-                  : checkBrowserMedia
-              )(requestBrowserTool, (await requestBrowserTool('status')).connected[0])
-            : await checkSkills(window, requestBrowserTool, {
-                waitFor,
-                screenshot,
-                directory: process.env.COMMERCE_SMOKE_DIRECTORY,
-                selectPaths: (paths) => {
-                  selectedPaths = paths;
-                },
-                opened: () => opened,
-              });
+        process.env.COMMERCE_SMOKE_FOCUS === 'browser-background'
+          ? await checkBrowserBackground(window, requestBrowserTool)
+          : process.env.COMMERCE_SMOKE_FOCUS === 'browser-runtime'
+            ? await checkBrowserRuntime(window, requestBrowserTool)
+            : ['browser-media', 'browser-forms'].includes(process.env.COMMERCE_SMOKE_FOCUS)
+              ? await (
+                  process.env.COMMERCE_SMOKE_FOCUS === 'browser-forms'
+                    ? checkBrowserForms
+                    : checkBrowserMedia
+                )(requestBrowserTool, (await requestBrowserTool('status')).connected[0])
+              : await checkSkills(window, requestBrowserTool, {
+                  waitFor,
+                  screenshot,
+                  directory: process.env.COMMERCE_SMOKE_DIRECTORY,
+                  selectPaths: (paths) => {
+                    selectedPaths = paths;
+                  },
+                  opened: () => opened,
+                });
       status = { hostPid: runtime.hostPid, corePid: runtime.corePid, ...checks, modelCalls: 0 };
       window.close();
       return;
@@ -292,11 +299,13 @@ void import('../../apps/desktop/dist/main.js')
       screenshot,
     });
     const devtoolsChecks = await checkBrowserDevtools(window, requestBrowserTool, {
+      screenshot,
       selectPaths: (paths) => {
         selectedPaths = paths;
       },
     });
     const runtimeChecks = await checkBrowserRuntime(window, requestBrowserTool);
+    Object.assign(browserChecks, await checkBrowserBackground(window, requestBrowserTool));
     await evaluate(
       '[...document.querySelectorAll("nav button")].find(b=>b.getAttribute("aria-label")==="工作台" || b.textContent.includes("工作台"))?.click()',
     );
