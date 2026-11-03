@@ -128,6 +128,8 @@ export function mountBrowserCommands(ctx: Context): void {
           reply({ id: command.id, result: external.result });
           return;
         }
+        if (command.kind === 'open' && command.background)
+          throw new Error('后台 API 任务需要先通过 browser_use 选择已连接的 Chrome/Edge 浏览器。');
         if (command.kind === 'execute') {
           const action = command.action;
           if (action.action === 'connections' || action.action === 'use')

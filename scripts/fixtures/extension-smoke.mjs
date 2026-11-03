@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { app, dialog } from 'electron';
+import { app, dialog, nativeImage } from 'electron';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
@@ -76,6 +76,12 @@ app.on('web-contents-created', (_event, contents) => {
   });
 });
 const server = createServer((req, res) => {
+  if (req.url === '/api-image') {
+    res.setHeader('content-type', 'image/png');
+    return res.end(
+      nativeImage.createFromBitmap(Buffer.from([30, 60, 90, 255]), { width: 1, height: 1 }).toPNG(),
+    );
+  }
   if (req.url === '/started') {
     started++;
     return res.end('ok');
@@ -217,6 +223,64 @@ void import('../../apps/desktop/dist/main.js')
       const existing = tabs.tabs.find((tab) => tab.url === base + '/');
       assert(existing, 'Discover pre-existing user Chrome tabs');
       const tabId = existing.tabId;
+      await tool('browser_focus', { tabId });
+      await tool('browser_evaluate', {
+        tabId,
+        expression:
+          'document.querySelector("input").focus();document.querySelector("input").value="user-kept"',
+      });
+      const foreground = (await tool('browser_tabs')).tabs
+        .filter((tab) => tab.active)
+        .map((tab) => tab.tabId);
+      const backgroundOpened = await window.webContents.executeJavaScript(
+        `window.commerceBrowserNavigation.external(${JSON.stringify({ kind: 'open', id: 'background-api-check', sessionId, url: base + '/background-api', background: true })})`,
+      );
+      assert(backgroundOpened.handled && backgroundOpened.result.status === 'loaded');
+      const background = (await tool('browser_tabs')).tabs.find(
+        (tab) => tab.url === base + '/background-api',
+      );
+      assert(background && !background.active, 'API context opens without selecting a tab');
+      const apiResult = await tool('browser_evaluate', {
+        tabId: background.tabId,
+        expression: 'fetch("/api",{credentials:"include"}).then(r=>r.json())',
+      });
+      assert.equal(apiResult.result.result.value.source, 'chrome-extension');
+      const imageResult = await raw('browser_image', {
+        tabId: background.tabId,
+        url: base + '/api-image',
+      });
+      assert(
+        !imageResult.isError && imageResult.value.attachment?.attachmentId,
+        JSON.stringify(imageResult),
+      );
+      assert.deepEqual(
+        (await tool('browser_tabs')).tabs.filter((tab) => tab.active).map((tab) => tab.tabId),
+        foreground,
+      );
+      const userInput = await tool('browser_evaluate', {
+        tabId,
+        expression:
+          '({focused:document.activeElement===document.querySelector("input"),value:document.querySelector("input").value})',
+      });
+      assert.deepEqual(userInput.result.result.value, { focused: true, value: 'user-kept' });
+      await tool('browser_close', { tabId: background.tabId });
+      if (process.env.COMMERCE_EXTENSION_FOCUS === 'taobao-api') {
+        console.log(
+          'EXTENSION_SMOKE_RESULT=' +
+            JSON.stringify({
+              result: 'passed',
+              backgroundApi: true,
+              backgroundImage: true,
+              foregroundTabAndInputPreserved: true,
+              realChrome: true,
+              modelCalls: 0,
+              livePublication: false,
+            }),
+        );
+        await stopChrome();
+        window.close();
+        return;
+      }
       await tool('browser_focus', { tabId });
       const mediaChecks = await checkBrowserMedia(request, sessionId);
       await tool('browser_focus', { tabId });

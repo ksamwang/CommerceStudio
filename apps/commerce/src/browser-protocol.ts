@@ -149,6 +149,7 @@ export const browserCommandSchema = z.discriminatedUnion('kind', [
       id: identity,
       sessionId: identity,
       url: z.string().max(4096),
+      background: z.boolean().optional(),
     })
     .strict(),
   z.object({ kind: z.literal('cancel'), id: identity }).strict(),

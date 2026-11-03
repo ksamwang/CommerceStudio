@@ -74,8 +74,17 @@ export class BrowserBroker {
     }
   }
 
-  async open(sessionId: string, url: string, signal: AbortSignal): Promise<BrowserLoaded> {
-    const result = await this.send(sessionId, { kind: 'open', url }, signal);
+  async open(
+    sessionId: string,
+    url: string,
+    signal: AbortSignal,
+    background = false,
+  ): Promise<BrowserLoaded> {
+    const result = await this.send(
+      sessionId,
+      { kind: 'open', url, ...(background ? { background } : {}) },
+      signal,
+    );
     if (result.status !== 'loaded') throw new Error('浏览器返回了不匹配的结果。');
     return result;
   }
@@ -92,7 +101,9 @@ export class BrowserBroker {
 
   private async send(
     sessionId: string,
-    payload: { kind: 'open'; url: string } | { kind: 'execute'; action: BrowserAction },
+    payload:
+      | { kind: 'open'; url: string; background?: boolean }
+      | { kind: 'execute'; action: BrowserAction },
     signal: AbortSignal,
   ): Promise<Success> {
     signal.throwIfAborted();

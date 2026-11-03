@@ -349,7 +349,7 @@ export class ExtensionBrowser {
         const tab = await this.transport.request(
           connection,
           'open',
-          { url: 'about:blank' },
+          { url: 'about:blank', background: command.background === true },
           signal,
         );
         binding.tabId = this.key(connection, tab.id);
@@ -406,7 +406,12 @@ export class ExtensionBrowser {
         delete binding.tabId;
         return { handled: true, result: this.success(tabId!, { closed: true }) };
       }
-      if (!tab.active || !(tab as any).focused)
+      // Site API requests and original-image reads do not dispatch native input.
+      const backgroundApi =
+        task.action === 'evaluate' ||
+        task.action === 'image' ||
+        (task.action === 'cdp' && task.op === 'result');
+      if (!backgroundApi && (!tab.active || !(tab as any).focused))
         throw new Error('目标不是用户浏览器当前标签，请先 browser_focus。');
       const row = await this.page(connection, tab);
       await row.automation.prepare();

@@ -28,6 +28,7 @@ const registration = await installNative({
 });
 const env = {
   ...process.env,
+  COMMERCE_EXTENSION_FOCUS: process.argv.includes('--taobao-api') ? 'taobao-api' : '',
   COMMERCE_NODE_BIN: process.execPath,
   COMMERCE_EXTENSION_TEST_DIR: temporary,
   COMMERCE_CHROME_BIN: chrome,

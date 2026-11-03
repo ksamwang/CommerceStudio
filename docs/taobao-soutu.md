@@ -24,7 +24,7 @@
 - `crates/commerce-rpc/src/soutu.rs`：惰性文件持久化，写临时文件、同步后替换正式文件。位置为数据目录 `tasks/soutu.json`，不启用 Listing 示例数据库。
 - `crates/commerce-contracts/src/soutu.rs`：权威协议；变更后先构建 Rust，再运行 `pnpm contracts:generate`。
 
-上传使用 `qn.taobao.com` 图片空间上下文，发布使用 `huodong.taobao.com` 发布页上下文，详情使用商品详情上下文。复用现有标签或通过浏览器导航创建。浏览器 profile/instance/generation 绑定由现有连接机制提供；任务再保存执行端身份，逐次请求核对。登录和验证码由用户在浏览器处理。
+上传使用 `qn.taobao.com` 图片空间上下文，发布使用 `huodong.taobao.com` 发布页上下文，详情使用商品详情上下文。搜推任务通过 `browser_use` 选择已连接的 Chrome/Edge 扩展执行端，复用匹配的现有页面；缺少上下文时新建后台标签，不导航用户正在浏览的页面。API 调用、图片读取和清理均不调用 `browser_focus`，不激活窗口或标签，不操作系统输入与文件选择器。生成图直接从会话附件经 API 上传。浏览器 profile/instance/generation 绑定由现有连接机制提供；任务再保存执行端身份，逐次请求核对。登录和验证码由用户在浏览器处理。
 
 ## 数据及验证
 
@@ -49,6 +49,8 @@ prepare 保存完整主图和详情图 URL 清单，自动提取至多3张主图
 相同任务只接受完全相同的发布输入。暂停后仅补未完成步骤，未知上传按唯一文件名回查图片空间。浏览器身份变化、人工接管或断线均停止；无法确认的效果不会自动重放。重启释放旧运行租约并标记待核实状态。
 
 ## 检查范围
+
+后台 API 专项：`pnpm check:extension --taobao-api`，使用隔离 Chromium 验证后台创建页面、API 请求和原图读取，并检查用户的前台标签、输入框焦点和文本不变。`tests/taobao.test.ts` 的现有业务链路同时拒绝聚焦与 DOM 操作，要求新建页面使用后台模式。不调用真实生图或发布接口。
 
 `tests/taobao.test.ts` 使用脱敏后的录制响应结构，执行实际页面适配函数、工具和 Rust RPC，覆盖正常发布、查重等待、分片、上传/发布丢失响应、重启、快照锁定、会话与浏览器绑定，以及预览保留图序且不访问平台或修改任务。Electron 检查通过真实 MAIN world 验证原图分块传输、File 创建和图片解码，并在 Agent 等待回答时检查有序图片与完整文案预览、原生放大和历史重载。`check:framework` 验证工具由真实 Harness Host 注册。
 

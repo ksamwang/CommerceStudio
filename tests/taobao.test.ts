@@ -215,9 +215,10 @@ class Site {
     }
     return { ret: ['SUCCESS::调用成功'], data: d };
   };
-  async open(_sessionId: string, url: string) {
+  async open(_sessionId: string, url: string, _signal: AbortSignal, background: boolean) {
+    expect(background).toBe(true);
     const id = `tab-${this.tabs.length}`;
-    const tab = { tabId: id, url, active: true };
+    const tab = { tabId: id, url, active: false };
     this.tabs.push(tab);
     const site = this;
     const context = createContext({
@@ -298,7 +299,6 @@ class Site {
         },
       };
     else if (action.action === 'tabs') value = { tabs: this.tabs };
-    else if (action.action === 'focus') value = { focused: true };
     else if (action.action === 'image')
       return {
         status: 'ok',

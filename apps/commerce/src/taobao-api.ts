@@ -46,6 +46,8 @@ export class TaobaoApi {
   }
   async bind(expected?: SoutuBinding): Promise<SoutuBinding> {
     const actual = await this.selected();
+    if (actual.connectionId === 'embedded')
+      throw new Error('淘宝搜推后台 API 需要先通过 browser_use 选择已连接的 Chrome/Edge 浏览器。');
     if (
       expected &&
       (actual.connectionId !== expected.connectionId || actual.generation !== expected.generation)
@@ -89,12 +91,11 @@ export class TaobaoApi {
       });
     let tabs = JSON.parse((await this.action({ action: 'tabs' })).data).tabs;
     if (!find(tabs)) {
-      await this.broker.open(this.sessionId, url, this.signal);
+      await this.broker.open(this.sessionId, url, this.signal, true);
       tabs = JSON.parse((await this.action({ action: 'tabs' })).data).tabs;
     }
     const tab = find(tabs);
     if (!tab?.tabId) throw new Error('未找到目标淘宝页面；请检查登录或重定向。');
-    await this.action({ action: 'focus', tabId: tab.tabId });
     for (let n = 0; n < 20; n++) {
       const ready = await this.call(tab.tabId, 'ready', {});
       if (ready.ready && ready.origin === target.origin) return tab.tabId;
@@ -103,7 +104,6 @@ export class TaobaoApi {
     throw new Error('淘宝页面 SDK 未就绪，请完成登录后继续。');
   }
   async call<T = any>(tabId: string, op: string, input: object): Promise<T> {
-    await this.action({ action: 'focus', tabId });
     this.touched.add(tabId);
     const response = await this.action({
       action: 'evaluate',
