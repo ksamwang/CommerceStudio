@@ -16,6 +16,8 @@ description: 为淘宝／天猫店铺商品制作并发布搜推图文素材。�
 
 prepare 返回持久 `task.id`、商品主图、按顺序排列的详情图 URL 清单和参考图片附件。不采集 SKU、规格或属性；发布规则在发布阶段获取。恢复时保留原 taskId；相同 prepare operationKey 返回原任务。图片来源和补图方式见 [商品图片](references/product.md)。
 
+同商品制作多篇时，后续篇调用 `taobao_soutu_prepare({itemId,sourceTaskId,operationKey})`，sourceTaskId 为本会话已成功准备的同商品任务，operationKey 每篇独立且续做时保持不变。复用商品原始图片，每篇独立创作、预览并顺序发布；上一篇 published 后再发布下一篇。用户明确要求重新获取商品图片时不传 sourceTaskId。记录每篇 taskId 和进度，暂停后从未完成篇继续，不重做已发布篇。
+
 ## 创作与检查
 
 读取 [素材与文案](references/creative.md)。由当前多模态对话模型查看并筛选 prepare 返回的候选图片，生图参考只选**产品清晰的主图和产品清晰的实拍场景图**，仅将选中的图片附件 ID 传给 `imagen.references`，不直接使用全部返回附件。没有合适场景图时只用清晰主图。图片理解使用对话模型，图片生成使用生图模型。图片无法确认且影响创作的信息，再向用户询问。

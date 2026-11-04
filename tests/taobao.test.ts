@@ -36,6 +36,7 @@ class Site {
   incompleteCheck = false;
   takenOver = false;
   fileSequence = 0;
+  readTimeouts = 0;
   sku = {
     itemId: this.id,
     title: '测试商品真实标题',
@@ -308,6 +309,10 @@ class Site {
       };
     else if (action.action === 'evaluate') {
       if (this.takenOver) throw new Error('用户已接管浏览器。');
+      if (this.readTimeouts > 0 && action.expression.includes(')("item",')) {
+        this.readTimeouts--;
+        throw new Error('CDP 操作超时；先前副作用可能已发生，不得自动重放。');
+      }
       let returned;
       try {
         returned = await runInContext(action.expression, this.pages.get(action.tabId));
@@ -477,6 +482,28 @@ test('actual tools drive Rust checkpoints and site SDK to publish without any DO
   expect((await f.call('taobao_soutu_publish', args)).contentId).toBe(published.contentId);
   expect(f.site.published).toHaveLength(1);
   expect(published.checkpoints.some((p: any) => p.stage === 'submit')).toBe(true);
+  // A second post reuses only the product snapshot, with independent durable
+  // upload/publication identities. A transient preflight read is recoverable.
+  const reads = f.site.calls.length;
+  const second = await f.call('taobao_soutu_prepare', {
+    itemId: f.site.id,
+    operationKey: 'prepare-2',
+    sourceTaskId: prepared.task.id,
+  });
+  expect(f.site.calls).toHaveLength(reads);
+  expect(second.task.id).not.toBe(prepared.task.id);
+  expect(second.task.input.references).toEqual(prepared.task.input.references);
+  f.site.readTimeouts = 2;
+  await expect(f.call('taobao_soutu_publish', { ...args, taskId: second.task.id })).rejects.toThrow(
+    '本次尚未开始上传或提交发布',
+  );
+  expect((await f.call('taobao_soutu_status', { taskId: second.task.id })).status).toBe('prepared');
+  expect(f.site.published).toHaveLength(1);
+  f.site.readTimeouts = 1;
+  const secondPublished = await f.call('taobao_soutu_publish', { ...args, taskId: second.task.id });
+  expect(secondPublished.status).toBe('published');
+  expect(f.site.published).toHaveLength(2);
+  expect(secondPublished.requestId).not.toBe(published.requestId);
   const persisted = await readFile(join(f.directory, 'tasks/soutu.json'), 'utf8');
   expect(persisted).not.toContain('fresh-browser-only-session');
   expect(persisted).not.toContain(payload.publishToken);

@@ -240,11 +240,34 @@ void import('../../apps/desktop/dist/main.js')
         (tab) => tab.url === base + '/background-api',
       );
       assert(background && !background.active, 'API context opens without selecting a tab');
+      // Deterministically reproduce a dormant page instead of waiting for the
+      // browser's variable memory-saving threshold. Focus changes are setup only.
+      await tool('browser_focus', { tabId: background.tabId });
+      await tool('browser_evaluate', {
+        tabId: background.tabId,
+        expression:
+          'document.addEventListener("freeze",()=>{globalThis.__apiFrozen=true},{once:true});true',
+      });
+      await tool('browser_cdp', {
+        tabId: background.tabId,
+        op: 'send',
+        method: 'Page.setWebLifecycleState',
+        paramsJson: JSON.stringify({ state: 'frozen' }),
+      });
+      await tool('browser_focus', { tabId });
+      await tool('browser_evaluate', {
+        tabId,
+        expression:
+          'document.querySelector("input").focus();document.querySelector("input").value="user-kept"',
+      });
       const apiResult = await tool('browser_evaluate', {
         tabId: background.tabId,
-        expression: 'fetch("/api",{credentials:"include"}).then(r=>r.json())',
+        expression:
+          'new Promise(r=>setTimeout(r,200)).then(()=>fetch("/api",{credentials:"include"})).then(r=>r.json()).then(r=>({...r,frozen:globalThis.__apiFrozen,visibility:document.visibilityState}))',
       });
       assert.equal(apiResult.result.result.value.source, 'chrome-extension');
+      assert.equal(apiResult.result.result.value.frozen, true);
+      assert.equal(apiResult.result.result.value.visibility, 'hidden');
       const imageResult = await raw('browser_image', {
         tabId: background.tabId,
         url: base + '/api-image',
@@ -270,6 +293,7 @@ void import('../../apps/desktop/dist/main.js')
             JSON.stringify({
               result: 'passed',
               backgroundApi: true,
+              frozenBackgroundApiResumed: true,
               backgroundImage: true,
               foregroundTabAndInputPreserved: true,
               realChrome: true,

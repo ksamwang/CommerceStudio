@@ -415,6 +415,21 @@ export class ExtensionBrowser {
         throw new Error('目标不是用户浏览器当前标签，请先 browser_focus。');
       const row = await this.page(connection, tab);
       await row.automation.prepare();
+      // Resume Chromium's page lifecycle without activating the user's tab or
+      // window. An attached debugger alone does not thaw an already frozen page.
+      if (task.action === 'evaluate' && !tab.active) {
+        signal.throwIfAborted();
+        if (row.automation.isPaused || (tab as any).paused)
+          throw new Error('用户已接管浏览器，请等待用户恢复 Agent 操作。');
+        await row.page.rpc(
+          'cdp',
+          {
+            method: 'Page.setWebLifecycleState',
+            params: { state: 'active' },
+          },
+          signal,
+        );
+      }
       await row.page.refresh();
       const result = await row.automation.execute(
         { ...task, tabId: binding.tabId } as BrowserAction,

@@ -100,7 +100,7 @@ export async function taobaoPage(op: string, input: any): Promise<any> {
       detailImages,
     };
   }
-  if (op === 'config') {
+  if (op === 'configSession') {
     const generated = await api(
       'mtop.taobao.media.guang.session.generate',
       { request: JSON.stringify({ ugcScene: 'qn_material_manager' }) },
@@ -109,6 +109,12 @@ export async function taobaoPage(op: string, input: any): Promise<any> {
     if (!generated.publishSession) throw new Error('没有取得发布会话。');
     const publishSession = generated.publishSession;
     const dataSession = w.dataSession || `${crypto.randomUUID()}${Math.floor(Math.random() * 100)}`;
+    w.__commerceSoutu ??= {};
+    w.__commerceSoutu[input.key] = { publishSession, dataSession, buffers: [], jobs: {} };
+    return { ready: true };
+  }
+  if (op === 'config') {
+    const { publishSession, dataSession } = task();
     const config = await api('mtop.taobao.spongebob.item.material.publish.config', {
       contentType: 'article',
       ugcScene: 'qn_material_manager',
@@ -120,12 +126,14 @@ export async function taobaoPage(op: string, input: any): Promise<any> {
     if (String(config.publishPerm?.hasPerm) !== 'true' || config.photoUploadCode !== 'tu')
       throw new Error('当前账号无图文发布权限，或上传类型已变化。');
     // Auth/session material lives only in this browser page, never in task persistence.
-    w.__commerceSoutu ??= {};
-    w.__commerceSoutu[input.key] = { config, publishSession, dataSession, buffers: [], jobs: {} };
+    task().config = config;
+    return { config };
+  }
+  if (op === 'user') {
     const user = w.__USER_INFO__?.userId
       ? w.__USER_INFO__
       : await api('mtop.taobao.media.guang.user.userinfo');
-    return { config, userId: String(user?.userId ?? '') };
+    return { userId: String(user?.userId ?? '') };
   }
   if (op === 'uploadConfig') {
     const [limits, strategy] = await Promise.all([

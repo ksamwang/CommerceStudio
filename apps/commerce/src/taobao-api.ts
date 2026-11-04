@@ -104,6 +104,42 @@ export class TaobaoApi {
     throw new Error('淘宝页面 SDK 未就绪，请完成登录后继续。');
   }
   async call<T = any>(tabId: string, op: string, input: object): Promise<T> {
+    const readOnly = [
+      'ready',
+      'list',
+      'item',
+      'identity',
+      'product',
+      'config',
+      'user',
+      'uploadConfig',
+      'files',
+      'duplicateGet',
+    ].includes(op);
+    for (let attempt = 0; ; attempt++) {
+      try {
+        return await this.evaluate<T>(tabId, op, input);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        // Only retry a timed-out read once. Never replay uploads, publication,
+        // user takeover, connection changes, or a platform rejection.
+        if (readOnly && attempt === 0 && !this.signal.aborted && /CDP 操作超时/.test(message))
+          continue;
+        const detail = readOnly
+          ? message.replace('；先前副作用可能已发生，不得自动重放。', '。')
+          : message;
+        const outcome = readOnly
+          ? '只读步骤失败，本次调用未上传或发布。'
+          : op === 'publish'
+            ? '发布结果需按原任务回查，不得重发。'
+            : ['uploadStart', 'uploadPart', 'uploadComplete'].includes(op)
+              ? '上传结果需按原任务回查，不得重传。'
+              : '此步骤不提交商品发布。';
+        throw new Error(`淘宝步骤 [${op}]，标签 ${tabId}：${detail} ${outcome}`);
+      }
+    }
+  }
+  private async evaluate<T>(tabId: string, op: string, input: object): Promise<T> {
     this.touched.add(tabId);
     const response = await this.action({
       action: 'evaluate',
@@ -163,7 +199,9 @@ export class TaobaoApi {
   }
   async config(itemId: string) {
     const publishTab = await this.page(taobaoPublishUrl(itemId));
+    await this.call(publishTab, 'configSession', { itemId });
     const p = await this.call(publishTab, 'config', { itemId });
+    const user = await this.call(publishTab, 'user', {});
     const uploadTab = await this.page(taobaoUploadUrl);
     const u = await this.call(uploadTab, 'uploadConfig', {});
     const n = (x: unknown) => {
@@ -184,7 +222,7 @@ export class TaobaoApi {
       maxWidth: n(u.limits.imageWidthLimitRange?.[1]),
       maxHeight: n(u.limits.imageHeightLimitRange?.[1]),
     };
-    return { publishTab, uploadTab, userId: p.userId as string, rules, strategy: u.strategy };
+    return { publishTab, uploadTab, userId: user.userId as string, rules, strategy: u.strategy };
   }
   async stage(tabId: string, file: { base64: string; name: string; mediaType: string }) {
     const chunkSize = 240000; // Below Runtime expression and Native Messaging frame limits.

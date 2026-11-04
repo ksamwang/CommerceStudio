@@ -95,7 +95,13 @@ export class TaobaoController {
       });
     });
   }
-  private async prepare(sessionId: string, id: string, operationKey: string, signal: AbortSignal) {
+  private async prepare(
+    sessionId: string,
+    id: string,
+    operationKey: string,
+    signal: AbortSignal,
+    sourceTaskId?: string,
+  ) {
     return this.exclusive(sessionId, async () => {
       const previous = await this.ctx.commerceCore.request('soutu.find', {
         sessionId,
@@ -107,6 +113,19 @@ export class TaobaoController {
       }
       const api = new TaobaoApi(this.broker, sessionId, signal);
       try {
+        if (sourceTaskId) {
+          const source = await this.get(sessionId, sourceTaskId);
+          if (source.input.product.itemId !== id) throw new Error('图片来源任务不是同一商品。');
+          const binding = await api.bind(source.input.binding);
+          const task = await this.ctx.commerceCore.request('soutu.create', {
+            sessionId,
+            operationKey,
+            binding,
+            product: source.input.product,
+            references: source.input.references,
+          });
+          return this.output({ task, warnings: [], sourceTaskId }, task.input.references);
+        }
         const binding = await api.bind();
         const product = await api.product(id);
         const references: ImageReference[] = [];
@@ -256,6 +275,13 @@ export class TaobaoController {
           draft,
           rules: config.rules,
         });
+      } catch (error) {
+        throw new Error(
+          `发布前检查失败：${error instanceof Error ? error.message : String(error)} ` +
+            (task.requestId || task.activeUpload != null
+              ? '原任务仍有待核对的上传或发布；保留原 taskId 回查。'
+              : '本次尚未开始上传或提交发布；保留原 taskId、文案和附件，恢复后可继续。'),
+        );
       } finally {
         await api.dispose();
       }
@@ -438,10 +464,14 @@ export class TaobaoController {
         name: 'taobao_soutu_prepare',
         title: '准备搜推素材',
         description:
-          '获取指定淘宝/天猫商品的主图和按顺序排列的详情图，建立任务并返回图片附件，供对话模型理解及 imagen 引用。不采集 SKU、规格、属性；发布规则在发布时校验。失败时告知用户并停止，不自行调试源码、安装依赖或修改应用。',
+          '获取指定淘宝/天猫商品的主图和详情图，建立任务并返回图片附件。相同商品新增多篇时传 sourceTaskId 复用本会话已有任务的商品图片，每篇使用独立 operationKey 和 taskId，依次发布。仅复用参考图，不复用生成图、文案或发布记录。发布规则在发布时校验。失败时报告阶段并停止，不自行调试源码或重启应用。',
         parameters: {
           itemId: { type: 'string', required: true },
           operationKey: { type: 'string' },
+          sourceTaskId: {
+            type: 'string',
+            description: '同会话、同商品的已有任务 ID；复用其主图、详情图和参考附件。',
+          },
         },
       },
       {
@@ -543,7 +573,11 @@ export class TaobaoController {
               }
               if (definition.name === 'taobao_soutu_prepare') {
                 const args = z
-                  .object({ itemId, operationKey: z.string().min(1).max(200).optional() })
+                  .object({
+                    itemId,
+                    operationKey: z.string().min(1).max(200).optional(),
+                    sourceTaskId: taskId.optional(),
+                  })
                   .strict()
                   .parse(raw);
                 return this.prepare(
@@ -551,6 +585,7 @@ export class TaobaoController {
                   args.itemId,
                   args.operationKey ?? exec.callId,
                   exec.signal,
+                  args.sourceTaskId,
                 );
               }
               if (definition.name === 'taobao_soutu_publish') {
