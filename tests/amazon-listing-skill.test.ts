@@ -1,4 +1,8 @@
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rmdir, unlink, writeFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 import { checkCopy, renderCopy } from '../skills/amazon-listing-draft/scripts/check-copy.mjs';
@@ -135,6 +139,35 @@ describe('Amazon Listing final copy', () => {
     bulletPoints: ['First point', 'Second point', 'Third point', 'Fourth point', 'Fifth point'],
     searchTerms: 'a'.repeat(249),
   };
+  it('writes listing.md identical to the displayed copy and preserves it when revised input is invalid', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'commerce-listing-file-'));
+    const input = join(directory, 'listing.json');
+    const output = join(directory, 'listing.md');
+    const script = fileURLToPath(
+      new URL('../skills/amazon-listing-draft/scripts/check-copy.mjs', import.meta.url),
+    );
+    try {
+      await writeFile(input, JSON.stringify(listing));
+      const valid = spawnSync(process.execPath, [script, input, '--render', '--output', output], {
+        encoding: 'utf8',
+      });
+      expect(valid.status).toBe(0);
+      const saved = await readFile(output, 'utf8');
+      expect(saved).toBe(valid.stdout);
+      expect(saved).toBe(`${renderCopy(listing)}\n`);
+      await writeFile(input, JSON.stringify({ ...listing, itemName: 'A'.repeat(76) }));
+      const invalid = spawnSync(process.execPath, [script, input, '--render', '--output', output], {
+        encoding: 'utf8',
+      });
+      expect(invalid.status).toBe(1);
+      expect(invalid.stdout).toBe('');
+      expect(await readFile(output, 'utf8')).toBe(saved);
+    } finally {
+      await unlink(input);
+      await unlink(output).catch(() => {});
+      await rmdir(directory);
+    }
+  });
   it('renders the same validated five fields with exact boundary counts', () => {
     expect(checkCopy(listing).valid).toBe(true);
     const copy = renderCopy(listing);

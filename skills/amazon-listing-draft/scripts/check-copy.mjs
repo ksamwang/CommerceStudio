@@ -1,5 +1,5 @@
-import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export function checkCopy(listing) {
@@ -74,12 +74,23 @@ export function renderCopy(listing) {
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   try {
     const render = process.argv[3] === '--render';
-    if (process.argv.length !== (render ? 4 : 3)) {
-      throw new Error('Usage: node check-copy.mjs <listing.json> [--render]');
+    const output = render && process.argv[4] === '--output' ? process.argv[5] : undefined;
+    if (process.argv.length !== (output ? 6 : render ? 4 : 3)) {
+      throw new Error(
+        'Usage: node check-copy.mjs <listing.json> [--render [--output <listing.md>]]',
+      );
+    }
+    if (output && resolve(output) === resolve(process.argv[2])) {
+      throw new Error('Output must differ from the input JSON file.');
     }
     const listing = JSON.parse(await readFile(process.argv[2], 'utf8'));
     const result = checkCopy(listing);
-    console.log(render ? renderCopy(listing) : JSON.stringify(result, null, 2));
+    const text = render ? renderCopy(listing) : JSON.stringify(result, null, 2);
+    if (output) {
+      await mkdir(dirname(resolve(output)), { recursive: true });
+      await writeFile(resolve(output), `${text}\n`, 'utf8');
+    }
+    console.log(text);
     process.exitCode = result.valid ? 0 : 1;
   } catch (error) {
     console.error(error.message);
