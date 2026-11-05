@@ -52,11 +52,34 @@ export function checkCopy(listing) {
   return { valid: errors.length === 0, counts, errors };
 }
 
+export function renderCopy(listing) {
+  const result = checkCopy(listing);
+  if (!result.valid) throw new Error(result.errors.join('\n'));
+  const block = (label, value) => `${label}\n\n\`\`\`text\n${value}\n\`\`\``;
+  return [
+    block(`商品名称（${result.counts.itemName.characters}/75 字符）`, listing.itemName),
+    block(
+      `商品亮点（${result.counts.itemHighlights.characters}/125 字符）`,
+      listing.itemHighlights,
+    ),
+    block('产品描述', listing.productDescription),
+    ...listing.bulletPoints.map((value, index) => block(`要点 ${index + 1}`, value)),
+    block(
+      `搜索关键字（${result.counts.searchTerms.utf8Bytes}/250 字节，须少于 250）`,
+      listing.searchTerms,
+    ),
+  ].join('\n\n');
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   try {
-    if (process.argv.length !== 3) throw new Error('Usage: node check-copy.mjs <listing.json>');
-    const result = checkCopy(JSON.parse(await readFile(process.argv[2], 'utf8')));
-    console.log(JSON.stringify(result, null, 2));
+    const render = process.argv[3] === '--render';
+    if (process.argv.length !== (render ? 4 : 3)) {
+      throw new Error('Usage: node check-copy.mjs <listing.json> [--render]');
+    }
+    const listing = JSON.parse(await readFile(process.argv[2], 'utf8'));
+    const result = checkCopy(listing);
+    console.log(render ? renderCopy(listing) : JSON.stringify(result, null, 2));
     process.exitCode = result.valid ? 0 : 1;
   } catch (error) {
     console.error(error.message);
