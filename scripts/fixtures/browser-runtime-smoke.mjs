@@ -68,6 +68,16 @@ export async function checkBrowserRuntime(window, request) {
     assert.deepEqual(initial.result.result.value, { answer: 42, text: '42' });
     assert((await raw('browser_click', { tabId, ref: priorRef })).isError);
     assert.equal((await evaluate('Promise.resolve({answer:42})')).result.result.value.answer, 42);
+    const scriptInput = { text: "中文 '\n` ${literal}" };
+    const skillResult = await tool('browser_evaluate', {
+      skill: 'browser-script-fixture',
+      script: 'echo.js',
+      inputJson: JSON.stringify(scriptInput),
+    });
+    assert.deepEqual(skillResult.result.result.value, {
+      input: scriptInput,
+      title: 'Runtime fixture',
+    });
     assert.equal((await evaluate('undefined')).result.result.type, 'undefined');
     assert.equal((await evaluate('123n')).result.result.unserializableValue, '123n');
     assert(
@@ -288,6 +298,7 @@ export async function checkBrowserRuntime(window, request) {
     await tool('browser_close');
     return {
       browserPageJavaScript: true,
+      browserSkillScript: true,
       browserRawCdp: true,
       browserRawCdpEvents: true,
       browserRuntimePagination: true,

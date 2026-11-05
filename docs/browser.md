@@ -109,6 +109,8 @@ Cookie 值默认隐藏；Network 的凭据头、JSON 敏感字段和存储敏感
 
 `browser_evaluate(tabId, expression)` 直接在当前页面的默认执行上下文运行表达式，可以访问页面全局变量、调用页面函数、使用选择器、修改 DOM 和发起页面请求。例如 `({title: document.title, items: [...document.querySelectorAll('a')].map(a => ({text:a.textContent, url:a.href}))})`。默认 `awaitPromise:true`、`returnByValue:true`、`userGesture:true`；`contextId` 和 `sessionId` 可选择从 CDP 观察到的 frame/target 上下文。`returnByValue:false` 返回原始 `objectId`，可继续通过 `Runtime.getProperties`、`Runtime.callFunctionOn`、`Runtime.releaseObject` 操作远程对象。页面异常以原始 `exceptionDetails` 返回，不能把协议返回成功当成脚本执行成功。
 
+技能附带的页面函数可用 `browser_evaluate(tabId, skill, script, inputJson?)` 原文执行，与 `expression` 二选一。Host 按当前会话工作目录从 Harness 技能注册表解析已启用、允许模型调用的技能，读取其 `scripts/` 内相对路径的函数文件，将解析后的 JSON 作为唯一参数传入；例如 `skill:'amazon-listing-draft', script:'sellersprite-query.js', inputJson:'{"action":"source","asin":"实际ASIN","runId":"本次研究标识"}'`。脚本应为可括号包裹的单一函数，不使用 Node 或模块导入；Host 每次读取当前文件，无需模型抄写源码。浏览器只接收函数原文与 JSON，不接收本机路径；继续沿用同一执行端、会话身份和人工接管机制。此模式固定等待 Promise、按值返回，默认执行上限 15 秒。
+
 `browser_cdp(tabId, op:'send', method, paramsJson)` 把 JSON 对象参数原样传给 Electron debugger，没有方法白名单，也不改写参数。例如 `method:'DOM.querySelector', paramsJson:'{"nodeId":1,"selector":"#product"}'`；节点、context、session 等 ID 必须来自实际协议结果。未提供 `sessionId` 时使用 Guest 主 target，提供时按 flattened session 转发。Chromium 不支持的方法返回原始协议错误。原始方法可能改变页面、调试器及共享浏览器状态；它们不受高层工具的属性、路径或脱敏规则限制。JavaScript 与 CDP 输出均保留原始值。
 
 `op:'events'` 按 `after` 序号游标读取原始事件，`method` 为可选名称子串筛选，`sessionId` 可筛选 target；`limit` 为事件数，最多 100，返回 `nextAfter/hasMore/droppedEvents`。较大的事件通过 `resultId` 读取完整 `{method, params, sessionId}` JSON。`op:'clear'` 清空事件并返回新游标。Domain 仍需按 CDP 契约启用，例如 `Fetch.enable` 后处理 `Fetch.requestPaused`，工具不会自动继续或重放请求。

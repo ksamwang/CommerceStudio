@@ -7,7 +7,7 @@ import { ImageController } from './image-controller.js';
 import { SkillController } from './skill-controller.js';
 
 export const name = 'commerce-studio';
-export const inject = ['typert', 'tools', 'webServer', 'attachments'];
+export const inject = ['typert', 'tools', 'webServer', 'attachments', 'skills'];
 export async function apply(ctx: Context): Promise<void> {
   await provideFrameworkCore(ctx, {
     dataDir: resolve(process.env.COMMERCE_DATA_DIR ?? '.commerce-data'),

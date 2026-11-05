@@ -21,6 +21,18 @@ await mkdir(join(temporary, 'Documents', 'CommerceStudio', 'default-workspace', 
   recursive: true,
 });
 await writeFile(join(directory, 'sample.txt'), 'Desktop bridge test.');
+if (!process.env.COMMERCE_SMOKE_FOCUS || process.env.COMMERCE_SMOKE_FOCUS === 'browser-runtime') {
+  const skill = join(temporary, 'harness', 'skills', 'browser-script-fixture');
+  await mkdir(join(skill, 'scripts'), { recursive: true });
+  await writeFile(
+    join(skill, 'SKILL.md'),
+    '---\nname: browser-script-fixture\ndescription: Browser skill script integration fixture\n---\n\nUse scripts/echo.js.\n',
+  );
+  await writeFile(
+    join(skill, 'scripts', 'echo.js'),
+    'async function echo(input) { return { input, title: document.title }; }',
+  );
+}
 const env = {
   ...process.env,
   COMMERCE_NODE_BIN: process.execPath,

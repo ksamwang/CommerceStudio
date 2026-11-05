@@ -2,6 +2,7 @@ import type { Context } from '@deepseek-ai/cordis';
 import { defineTool, type ParameterSchemaSpec } from '@deepseek-ai/dsh-tools';
 import type { ImageAttachmentRef, FileAttachmentRef } from '@deepseek-ai/dsh-attachment';
 import { browserAttachmentFiles } from './browser-attachments.js';
+import { prepareBrowserEvaluation } from './browser-skill-script.js';
 import type {} from '@deepseek-ai/dsh-attachment';
 import { browserActionSchema, browserUrl, type BrowserAction } from './browser-protocol.js';
 import type { BrowserBroker } from './browser-broker.js';
@@ -55,24 +56,50 @@ const definitions: {
     const action = schema.shape.action.value;
     return {
       action,
-      description: browserDevtoolsDescriptions[action],
-      parameters: Object.fromEntries(
-        Object.entries(json.properties ?? {})
-          .filter(([key]) => key !== 'action')
-          .map(([key, property]) => [
-            key,
-            {
-              // Harness's public schema DSL is narrower than JSON Schema. Zod still
-              // enforces all bounds at execution and IPC boundaries.
-              ...Object.fromEntries(
-                Object.entries(property as object).filter(([name]) =>
-                  ['type', 'enum', 'const', 'default', 'description', 'title'].includes(name),
+      description:
+        browserDevtoolsDescriptions[action] +
+        (action === 'evaluate'
+          ? ' Alternatively provide skill, script (relative to its scripts directory) and inputJson: the Host loads that enabled skill function verbatim and invokes it with parsed JSON. Do not copy or rewrite the script. expression and skill mode are mutually exclusive. timeoutMs is 100..15000; default 10000 for expressions, 15000 for skill scripts.'
+          : ''),
+      parameters: {
+        ...Object.fromEntries(
+          Object.entries(json.properties ?? {})
+            .filter(([key]) => key !== 'action')
+            .map(([key, property]) => [
+              key,
+              {
+                // Harness's public schema DSL is narrower than JSON Schema. Zod still
+                // enforces all bounds at execution and IPC boundaries.
+                ...Object.fromEntries(
+                  Object.entries(property as object).filter(
+                    ([name]) =>
+                      ['type', 'enum', 'const', 'default', 'description', 'title'].includes(name) &&
+                      !(action === 'evaluate' && key === 'timeoutMs' && name === 'default'),
+                  ),
                 ),
-              ),
-              ...(json.required?.includes(key) ? { required: true } : {}),
-            },
-          ]),
-      ) as ParameterSchemaSpec,
+                ...(json.required?.includes(key) && !(action === 'evaluate' && key === 'expression')
+                  ? { required: true }
+                  : {}),
+              },
+            ]),
+        ),
+        ...(action === 'evaluate'
+          ? {
+              skill: {
+                type: 'string',
+                description: 'Enabled skill name; use instead of expression.',
+              },
+              script: {
+                type: 'string',
+                description: 'Function source relative to skill scripts/.',
+              },
+              inputJson: {
+                type: 'string',
+                description: 'JSON argument passed to the skill function.',
+              },
+            }
+          : {}),
+      } as ParameterSchemaSpec,
     };
   }),
   {
@@ -298,6 +325,12 @@ export function registerBrowserTools(ctx: Context, broker: BrowserBroker) {
             if (!exec.agent) throw new Error('浏览器操作需要发起指令的会话。');
             const sessionId = exec.agent.session.id;
             let input: object = args as object;
+            if (definition.action === 'evaluate')
+              input = await prepareBrowserEvaluation(ctx.skills, args as Record<string, unknown>, {
+                cwd: exec.agent.session.header.cwd,
+                signal: exec.signal,
+                scope: exec.agent,
+              });
             if (definition.action === 'upload_attachment') {
               const request = z
                 .object({

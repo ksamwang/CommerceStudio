@@ -40,6 +40,177 @@ function browser(data: unknown, status = 'OK') {
 }
 
 describe('Amazon Listing skill API helper', () => {
+  it('reads variant source counts without converting overlapping keywords into traffic shares', async () => {
+    const items = [{ asin, keywords: 135, counter: { NATURAL_SEARCHING: 118, ADS: 38 } }];
+    const { query, fetch } = browser({
+      total: 8,
+      missing: 1,
+      calculating: 0,
+      pager: { page: 0, total: 7, hasNextPage: null, items },
+    });
+    const result = await query({ action: 'source', asin });
+    expect(result).toMatchObject({
+      total: 8,
+      missing: 1,
+      page: { returned: 0, total: 7, hasNextPage: null },
+      items,
+    });
+    const url = new URL((fetch.mock.calls[0] as any)[0], 'https://www.sellersprite.com');
+    expect(url.pathname).toBe('/v3/api/relation/ta/source');
+    expect(url.searchParams.get('keywordOrAsin')).toBe(asin);
+    expect(url.searchParams.get('market')).toBe('COM');
+  });
+
+  it('uses the recorded frequency-new endpoint and preserves the frequency denominator', async () => {
+    const { query, fetch } = browser([
+      { keyword: 'light', frequency: 67, percentage: 0.1714 },
+      { keyword: 'other', frequency: 324, percentage: 0.8286 },
+    ]);
+    const result = await query({ action: 'frequency', asin });
+    expect((fetch.mock.calls[0] as any)[0]).toBe(
+      '/v3/api/relation/ta/high-frequency-words-new?market=COM',
+    );
+    expect(result.frequencyTotal).toBe(391);
+    expect(result.items[0].percentage).toBe(0.1714);
+    expect(JSON.parse((fetch.mock.calls[0] as any)[1].body).groupNum).toBe(1);
+  });
+
+  it('summarizes ranking observations and calendar windows without filling missing or zero ranks', async () => {
+    const start = Date.UTC(2026, 9, 5);
+    const points = Array.from({ length: 31 }, (_, index) => ({
+      date: start + index * 86400000,
+      rank: index < 7 ? 40 : index >= 24 ? 50 : null,
+      adRank: 0,
+    }));
+    points[0]!.rank = 0;
+    const { query, fetch } = browser({ 'ebike light': points });
+    const result = await query({ action: 'rankings', asin, keywords: ['ebike light', 'no data'] });
+    expect((fetch.mock.calls[0] as any)[0]).toBe('/v3/api/relation/US/ranking-trends');
+    expect(result.items[0]).toMatchObject({
+      natural: { total: 31, observed: 13, nulls: 17, zeros: 1, median: 50 },
+      first7: { observed: 6, median: 40 },
+      last7: { observed: 7, median: 50 },
+      advertising: { observed: 0, zeros: 31, median: null },
+    });
+    expect(result.items[1]).toEqual({ keyword: 'no data', returned: false });
+  });
+
+  it('retains exact missing metrics and earlier raw evidence without another network request', async () => {
+    const { query, fetch } = browser({
+      total: 1,
+      items: [
+        {
+          keywords: '1200 lumen bike light',
+          searches: null,
+          purchases: null,
+          purchaseRate: null,
+          searchesTrend: [{ month: '202609', searches: null }],
+          gkDatas: [{ asin: 'B0B8WZDG6T', asinTitle: 'USB Rechargeable Bike Light' }],
+        },
+      ],
+    });
+    const first = await query({ action: 'reverse', asin, runId: 'product-a' });
+    await query({ action: 'reverse', asin: 'B0B8WZDG6T', runId: 'product-a' });
+    const read = await query({
+      action: 'read',
+      runId: 'product-a',
+      resultId: first.resultId,
+      keywords: ['1200 lumen bike light'],
+      fields: ['keywords', 'searches', 'purchases', 'gkDatas', 'absent'],
+    });
+    expect(read.items[0]).toMatchObject({
+      searches: null,
+      purchases: null,
+      gkDatas: [{ asinTitle: 'USB Rechargeable Bike Light' }],
+    });
+    expect(read.items[0]).not.toHaveProperty('absent');
+    expect(first.items[0].evidence.searchesPeriod).toBe('202609');
+    expect(fetch).toHaveBeenCalledTimes(2);
+    await expect(
+      query({ action: 'read', runId: 'another-task', resultId: first.resultId }),
+    ).rejects.toThrow('runId');
+  });
+
+  it('starts independent requests concurrently and retains partial success without replay', async () => {
+    const { query, fetch } = browser(null);
+    const pending: { resolve: (value: any) => void }[] = [];
+    fetch.mockImplementation(() => new Promise((resolve) => pending.push({ resolve })) as any);
+    const result = query({
+      action: 'batch',
+      runId: 'batch-a',
+      queries: [
+        { action: 'reverse', asin },
+        { action: 'frequency', asin },
+      ],
+    });
+    expect(fetch).toHaveBeenCalledTimes(2);
+    pending[0]!.resolve({
+      ok: true,
+      json: async () => ({ code: 'OK', data: { total: 1, items: rows(1) } }),
+    });
+    pending[1]!.resolve({ ok: true, json: async () => ({ code: 'ERR_PAID_ONLY', data: null }) });
+    expect((await result).results).toMatchObject([
+      { index: 0, status: 'ok', value: { page: { total: 1 } } },
+      { index: 1, status: 'error', error: expect.stringContaining('ERR_PAID_ONLY') },
+    ]);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('requires contiguous pages and stops on changed totals or overlapping terms', async () => {
+    const { query, fetch } = browser(null);
+    fetch.mockImplementation(async (_url: any, options: any) => {
+      const { skip } = JSON.parse(options.body);
+      return {
+        ok: true,
+        json: async () => ({
+          code: 'OK',
+          data: {
+            total: 134,
+            items: rows(Math.min(50, 134 - skip)).map((row, index) => ({
+              ...row,
+              keywords: `candidate ${skip + index}`,
+            })),
+          },
+        }),
+      } as any;
+    });
+    await query({ action: 'reverse', asin, page: 1 });
+    const last = await query({ action: 'reverse', asin, page: 3 });
+    expect(last.page.endReached).toBe(true);
+    expect(last.coverage).toEqual({ contiguousRows: 50, complete: false });
+    expect((await query({ action: 'reverse', asin, page: 2 })).coverage).toEqual({
+      contiguousRows: 134,
+      complete: true,
+    });
+    fetch.mockImplementation(
+      async () =>
+        ({
+          ok: true,
+          json: async () => ({ code: 'OK', data: { total: 135, items: rows(35) } }),
+        }) as any,
+    );
+    await expect(query({ action: 'reverse', asin, page: 3 })).rejects.toThrow('total');
+    const other = browser({ total: 100, items: rows(50) });
+    await other.query({ action: 'reverse', asin });
+    other.fetch.mockImplementation(
+      async () =>
+        ({
+          ok: true,
+          json: async () => ({
+            code: 'OK',
+            data: {
+              total: 100,
+              items: rows(50).map((row, index) => ({
+                ...row,
+                keywords: `candidate ${index + 25}`,
+              })),
+            },
+          }),
+        }) as any,
+    );
+    await expect(other.query({ action: 'reverse', asin, page: 2 })).rejects.toThrow('重叠');
+  });
+
   it('detects a repeated page instead of allowing endless collection', async () => {
     const { query, fetch } = browser({ total: 134, items: rows(50) });
     await query({ action: 'reverse', asin, page: 1 });
